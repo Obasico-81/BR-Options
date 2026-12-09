@@ -42,7 +42,7 @@ export function primeiraCobranca(linha: Linha | null, hoje: string): { data: str
 
 // Já tem o Pro em vigor (não deixa assinar de novo por cima)
 export const temPro = (linha: Linha | null, hoje: string): boolean =>
-  !!linha && !!linha.pro_ate && linha.pro_ate >= hoje && ["teste", "ativa", "atrasada", "parceiro"].includes(linha.status);
+  !!linha && !!linha.pro_ate && linha.pro_ate >= hoje && ["teste", "ativa", "atrasada", "parceiro", "avaliacao"].includes(linha.status);
 
 // Que linha um evento do Asaas atualiza: pela sessão de checkout (cartão), pela assinatura ou pelo cliente (Pix Automático)
 // deno-lint-ignore no-explicit-any
