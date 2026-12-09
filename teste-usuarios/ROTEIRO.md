@@ -4,7 +4,7 @@ Para quem **nunca operou opções** (a maioria) e testa **sozinho**, no próprio
 ninguém acompanha, o que volta é o formulário: as perguntas abaixo foram feitas para mostrar onde a pessoa travou e o
 que ela entendeu de verdade, não só o que ela achou.
 
-Cada testador tem **7 dias de Pro grátis** (Conta Parceiro com prazo, sem cobrança e sem Asaas). No 8º dia volta
+Cada testador tem **7 dias de Pro grátis** (Acesso de avaliação: sem cobrança e sem Asaas). No 8º dia volta
 sozinho ao grátis. Para liberar: a pessoa entra uma vez no app pelo celular e o Joe pede a liberação (ver "Para quem
 conduz").
 
@@ -120,8 +120,8 @@ Não consegui / Não tentei)
 
 **Liberar os 7 dias de Pro**
 - Quando a pessoa avisar que entrou, pedir a liberação com o celular dela (com DDD). Por SQL no Supabase:
-  `insert into assinaturas (user_id, status, pro_ate) select id, 'parceiro', current_date + 7 from auth.users where phone = '55DDDNUMERO' on conflict (user_id) do update set status = 'parceiro', pro_ate = current_date + 7 where assinaturas.asaas_assinatura is null;`
-  (só para quem não tem assinatura paga). Em Ajustes aparece "Conta Parceiro Vaglio, sem cobrança." enquanto durar.
+  `insert into assinaturas (user_id, status, pro_ate) select id, 'avaliacao', current_date + 7 from auth.users where phone = '55DDDNUMERO' on conflict (user_id) do update set status = 'avaliacao', pro_ate = current_date + 7 where assinaturas.asaas_assinatura is null;`
+  (só para quem não tem assinatura paga). Em Ajustes aparece "Acesso de avaliação, sem cobrança, até DD/MM/AAAA." (depois da próxima publicação do app; antes, só "Vaglio Pro").
 - No 8º dia a conta volta ao grátis sozinha. O teste grátis de 7 dias do Pro continua disponível para ela depois.
 
 **Como ler as respostas**
