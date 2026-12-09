@@ -12,8 +12,8 @@ const FAIXAS = [
   { n: 2, nome: "Prata", min: 500, dias: 2 },
   { n: 3, nome: "Ouro", min: 1000, dias: 4 },
   { n: 4, nome: "Platina", min: 2000, dias: 7 },
-  { n: 5, nome: "Diamante", min: 3500, dias: 10 },
-  { n: 6, nome: "Elite", min: 5000, dias: 15 },
+  { n: 5, nome: "Rubi", min: 3500, dias: 10 },
+  { n: 6, nome: "Diamante", min: 5000, dias: 15 },
 ];
 // Pontos: registrar a operação executada; registrar o encerramento (com os preços da nota); lucro, a cada 1× o risco
 // ganho (proporcional, com teto por operação); bônus do mês com várias operações registradas.

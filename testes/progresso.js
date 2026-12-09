@@ -27,7 +27,7 @@ const confere = (nome, ok, extra) => { console.log((ok ? "OK    " : "FALHA ") + 
     // ---------- grátis: programa bloqueado, com as faixas e o convite ----------
     await p.evaluate(() => { localStorage.clear(); S.plano = "gratis"; tela = "desemp"; render(); });
     let t = await texto();
-    confere("grátis: programa de pontos do Premium, com as 6 faixas e até 15 dias", /Programa de pontos/.test(t) && /Elite/.test(t) && /até 15 por mês/.test(t) && (await p.locator("button:has-text('Conhecer o Premium')").count()) === 1, t.slice(0, 500));
+    confere("grátis: programa de pontos do Premium, com as 6 faixas e até 15 dias", /Programa de pontos/.test(t) && /Rubi/.test(t) && /Diamante/.test(t) && !/Elite/.test(t) && /até 15 por mês/.test(t) && (await p.locator("button:has-text('Conhecer o Premium')").count()) === 1, t.slice(0, 500));
     await p.screenshot({ path: path.join(os.tmpdir(), "pontos-gratis.png") });
 
     // ---------- Premium: pontos do mês ----------

@@ -6,7 +6,7 @@ const confere = (nome, ok, extra) => { console.log((ok ? "OK    " : "FALHA ") + 
 const op = (data, risco, saida, res) => ({ m: { perdaMax: risco }, real: { data, custos: 5, ...(saida ? { saida: { data: saida, res } } : {}) } });
 
 confere("faixas em ordem, 6 faixas, de 200 a 5.000 pontos e de 1 a 15 dias", P.FAIXAS.length === 6 && P.FAIXAS.every((f, i) => !i || (f.min > P.FAIXAS[i - 1].min && f.dias > P.FAIXAS[i - 1].dias)) && P.FAIXAS[0].min === 200 && P.FAIXAS[5].dias === 15);
-confere("faixa: 199 nenhuma, 200 Bronze, 4.999 Diamante, 5.000 Elite", P.faixaDe(199) === null && P.faixaDe(200).nome === "Bronze" && P.faixaDe(4999).nome === "Diamante" && P.faixaDe(9999).nome === "Elite");
+confere("faixa: 199 nenhuma, 200 Bronze, 4.999 Rubi, 5.000 Diamante (a mais alta)", P.faixaDe(199) === null && P.faixaDe(200).nome === "Bronze" && P.faixaDe(4999).nome === "Rubi" && P.faixaDe(9999).nome === "Diamante" && P.FAIXAS.map((f) => f.nome).join() === "Bronze,Prata,Ouro,Platina,Rubi,Diamante");
 confere("próxima faixa: de 600 é Ouro; de 5.000, nenhuma", P.proximaFaixa(600).nome === "Ouro" && P.proximaFaixa(5000) === null);
 confere("mês anterior: janeiro volta para dezembro do ano anterior", P.mesAnterior("2027-01") === "2026-12" && P.mesAnterior("2026-12") === "2026-11");
 
