@@ -236,7 +236,7 @@ const cols = (a, b, c = "") => `<div class="cols ${c}"><div class="col">${a}</di
 const ESTREITAS = new Set(["real", "sair", "doc", "pro"]);   // telas de formulário ou texto: uma coluna, mais estreita
 const opSel = () => load("historico", []).find(o => o.id === selId) || null;
 // Em aberto: a simulada sai na primeira regra atingida; a real só quando o usuário registra o encerramento (ou vence).
-const abertas = () => { const hoje = S.data; return load("historico", []).filter(o => { const rep = fechamentoNoVenc(o.ativo, o.data, o.m.dias); return !(rep && rep.venc <= hoje) && (o.real ? !o.real.saida : !o.vivo && !(STATUS.get(o.id)?.saida && !STATUS.get(o.id).saida.pendente)); }); };
+const abertas = () => { const hoje = S.data; return load("historico", []).filter(o => { const rep = fechamentoNoVenc(o.ativo, o.data, o.m.dias); return !(rep && rep.venc <= hoje) && (o.real ? !o.real.saida : !o.vivo && !o.fim && !(STATUS.get(o.id)?.saida && !STATUS.get(o.id).saida.pendente)); }); };
 const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 // --- Marcação diária: preços de fechamento das opções (pwa/precos/AAAA-MM-DD.json, publicados pelo atualizador) ---
@@ -259,11 +259,95 @@ async function atualizarStatus(){
     const hs = load("historico", []).filter(o => !STATUS.has(o.id));
     const res = await Promise.all(hs.map(o => marcarOp(o).catch(() => ({saida: null, hoje: null}))));
     hs.forEach((o, i) => STATUS.set(o.id, res[i]));
+    gravarEncerradas();
     if (hs.length && (tela === "acomp" || tela === "desemp")) render();
   } finally { marcando = false; }
   iniciarAoVivo();
 }
 const COMO = {alvo: "saiu no alvo", limite: "saiu no limite", prazo: "saiu no prazo", vencimento: "venceu", encerrada: "encerrada"};
+// --- Resultado final das simuladas (09/12/2026): quando a simulada termina (regra de saída ou vencimento), o resultado
+// fica gravado na operação (o.fim) e passa para a conta com o histórico; antes era refeito a cada abertura a partir dos
+// preços diários publicados. Vencimento só é gravado se a marcação diária carregou preços (sem eles, poderia ter
+// havido uma regra de saída antes que o app não viu).
+function gravarEncerradas(){
+  const hs = load("historico", []); let mud = false;
+  for (const o of hs) { if (o.real || o.vivo || o.fim) continue;
+    const st = STATUS.get(o.id); if (!st) continue;
+    if (st.saida && !st.saida.pendente) o.fim = {d: st.saida.dSaida, r: st.saida.r, como: st.saida.regra};
+    else { const rep = fechamentoNoVenc(o.ativo, o.data, o.m.dias); if (!rep || rep.venc > S.data || !st.hoje || (st.saida && st.saida.pendente)) continue;
+      o.fim = {d: addDias(o.data, o.m.dias), r: M.resultadoNoVencimento(o.m, rep.preco), como: "vencimento"}; }
+    mud = true; }
+  if (mud) save("historico", hs);
+}
+
+// --- Progresso (gamificação, 09/12/2026): premia constância e disciplina, nunca quantidade de operações reais nem
+// resultado em R$. Quase tudo sai do histórico (recalculável em qualquer aparelho); a sequência de pregões (S.uso) e as
+// conquistas já mostradas (S.conq) ficam no perfil, que vai para a conta.
+const CAL = (() => { const s = new Set(); for (const a of Object.values(SNAP.fechamentos || {})) for (const d in a) s.add(d); return [...s].sort(); })();
+// O progresso grava sem marcar o perfil como alterado (não pode passar por cima do capital e do risco da conta).
+function guardarProg(){ try { localStorage.setItem("estado", JSON.stringify(S)); } catch(e) {} agendarSincronia(); }
+// Visita no pregão atual: a sequência conta pregões seguidos em que o app foi aberto (qualquer hora até o pregão seguinte).
+function marcarPregao(){
+  const u = S.uso || {}, d = SNAP.data; if (u.ult === d) return;
+  const i = CAL.indexOf(d), j = u.ult ? CAL.indexOf(u.ult) : -1, seq = i > 0 && j >= 0 && i - j === 1 ? (u.seq || 0) + 1 : 1;
+  S.uso = {ult: d, seq, max: Math.max(u.max || 0, seq), dias: (u.dias || 0) + 1}; guardarProg();
+}
+// Operação real e a regra de saída: true se encerrou até 2 pregões depois de a regra ser atingida; false se passou disso
+// ou venceu sem encerrar; null se não se aplica (nenhuma regra atingida, encerrou antes da regra, ainda em aberto).
+function planoReal(o){
+  if (!o.real) return null; const st = STATUS.get(o.id), sd = st && st.saida; if (!sd) return null;
+  const fecha = o.real.saida ? o.real.saida.data : null;
+  if (!fecha) return addDias(o.data, o.m.dias) <= S.data ? false : null;
+  if (fecha < sd.d) return null;
+  const k = CAL.indexOf(sd.d), lim = k >= 0 ? CAL[Math.min(k + 2, CAL.length - 1)] : sd.d;
+  return fecha <= lim;
+}
+const NIVEIS = [[0, "Iniciante"], [60, "Aprendiz"], [180, "Praticante"], [360, "Estrategista"], [600, "Operador disciplinado"], [900, "Gestor de risco"], [1300, "Mestre das estruturas"]];
+function progresso(){
+  const hs = load("historico", []), sims = hs.filter(o => !o.real), reais = hs.filter(o => o.real), u = S.uso || {};
+  const encSim = sims.filter(o => o.fim || o.vivo).length, encReal = reais.filter(o => o.real.saida).length;
+  const pl = reais.map(planoReal).filter(v => v !== null), noPlano = pl.filter(Boolean).length;
+  const noAlvo = sims.filter(o => (o.fim && o.fim.como === "alvo") || (o.vivo && o.vivo.regra === "alvo")).length;
+  const teses = new Set(hs.map(o => o.m.tese)).size, ativos = new Set(hs.map(o => o.ativo)).size;
+  const xp = sims.length * 10 + encSim * 5 + reais.length * 25 + encReal * 15 + noPlano * 20 + (u.dias || 0) * 2;
+  let n = 0; while (n + 1 < NIVEIS.length && xp >= NIVEIS[n + 1][0]) n++;
+  const prox = NIVEIS[n + 1] ? NIVEIS[n + 1][0] : null, base = NIVEIS[n][0];
+  const c = (id, nome, desc, v, meta) => ({id, nome, desc, v: Math.min(v, meta), meta, ok: v >= meta});
+  const conq = [
+    c("sim1", "Primeira simulação", "Confirme uma simulação.", sims.length, 1),
+    c("sim10", "Dez simulações", "Treine com 10 simulações.", sims.length, 10),
+    c("teses", "Três estratégias", "Teste 3 estratégias diferentes.", teses, 3),
+    c("ativos", "Três ativos", "Opere em 3 ativos diferentes.", ativos, 3),
+    c("alvo", "No alvo", "3 simulações que saíram no alvo.", noAlvo, 3),
+    c("real1", "Primeira real", "Registre uma operação executada na corretora.", reais.length, 1),
+    c("plano", "Plano cumprido", "Encerre 3 operações reais em até 2 pregões depois da regra de saída.", noPlano, 3),
+    c("seq5", "Constância", "Abra o app em 5 pregões seguidos.", u.max || 0, 5),
+    c("seq20", "Hábito", "Abra o app em 20 pregões seguidos.", u.max || 0, 20)];
+  return {xp, nivel: n + 1, nome: NIVEIS[n][1], base, prox, seq: u.ult === SNAP.data ? (u.seq || 0) : 0, max: u.max || 0, plano: {ok: noPlano, de: pl.length}, conq};
+}
+// Conquistas novas desde a última vez: anotadas no perfil e mostradas enquanto a tela Operações estiver aberta.
+let conqNovas = [];
+function verConquistas(P){
+  const vistas = S.conq || {}, novas = P.conq.filter(x => x.ok && !vistas[x.id]);
+  if (!novas.length) return;
+  S.conq = Object.assign({}, vistas); novas.forEach(x => { S.conq[x.id] = SNAP.data; }); guardarProg();
+  conqNovas = conqNovas.concat(novas.map(x => x.nome));
+}
+const ICO_CONQ = (ok) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ok ? '<circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 22l5-3 5 3-1.5-7.5"/>' : '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'}</svg>`;
+function progressoHtml(){
+  const P = progresso(); verConquistas(P);
+  const feitas = P.conq.filter(x => x.ok).length, pct = P.prox ? Math.round((P.xp - P.base) / (P.prox - P.base) * 100) : 100;
+  let h = "";
+  if (conqNovas.length) h += `<div class="note" role="status"><p><strong>${conqNovas.length > 1 ? "Novas conquistas" : "Nova conquista"}:</strong> ${conqNovas.map(esc).join(", ")}.</p></div>`;
+  h += `<section class="card" aria-label="Seu progresso"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Seu progresso · nível ${P.nivel}</div><div style="font-size:20px;font-weight:700">${P.nome}</div></div><div class="small muted" style="white-space:nowrap">${P.xp} pontos</div></div>
+   <div role="progressbar" aria-label="Pontos até o próximo nível" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="height:8px;border-radius:999px;background:var(--track);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent)"></div></div>
+   <div class="small muted" style="margin-top:-6px">${P.prox ? `Faltam ${P.prox - P.xp} pontos para ${NIVEIS[P.nivel][1]}.` : "Nível máximo."}</div>
+   <div class="row3" style="border-top:1px solid var(--line);padding-top:10px"><div><div class="small muted">Sequência</div><div style="font-weight:700">${P.seq} ${P.seq === 1 ? "pregão" : "pregões"}</div><div class="small muted">recorde ${P.max}</div></div><div><div class="small muted">Saída no plano</div><div style="font-weight:700">${P.plano.de ? `${P.plano.ok} de ${P.plano.de}` : "—"}</div><div class="small muted">operações reais</div></div><div><div class="small muted">Conquistas</div><div style="font-weight:700">${feitas} de ${P.conq.length}</div></div></div>
+   <details class="det"><summary>Conquistas e pontos</summary><div style="display:flex;flex-direction:column;margin-top:4px">` +
+    P.conq.map(x => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)"><span style="color:${x.ok ? "var(--accent-text)" : "var(--muted)"}">${ICO_CONQ(x.ok)}</span><span style="flex:1"><span style="font-weight:600;display:block">${x.nome}</span><span class="small muted">${x.desc}</span></span><span class="small" style="font-weight:700;white-space:nowrap;color:${x.ok ? "var(--good)" : "var(--muted)"}">${x.ok ? "Feita" : `${x.v}/${x.meta}`}</span></div>`).join("") +
+    `<p class="small muted" style="border-top:1px solid var(--line);padding-top:10px">Pontos: simulação confirmada 10, simulação encerrada 5, operação real registrada 25, encerramento real registrado 15, saída no plano 20, cada pregão em que você abre o app 2. O progresso premia constância e disciplina, não o resultado em reais.</p></div></details></section>`;
+  return h;
+}
 
 // --- Ao vivo (aovivo.js): cotações do pregão, de qualquer fornecedor. A cada cotação, o "se encerrar agora" de cada
 // operação aberta (preço de execução, com as taxas da saída) e as regras de saída. A simulada sai no momento em que a
@@ -328,6 +412,11 @@ function save(k, v){
 const SB = {url: "https://xoljwckdiedcfoygbiij.supabase.co", chave: "sb_publishable_JCJEXNtelgr8_iulqzFlSg_VkFRCbMz"};
 var sessao = load("sessao", null), sinc = {rodando: false, ultima: null, erro: null, timer: null};   // var: save() pode rodar antes desta linha
 const PERFIL = ["capital", "perda", "cad", "tema", "pf"];   // o que do perfil vai para a conta
+// Progresso (sequência de pregões e conquistas vistas): vai junto no perfil da conta, mas se junta em vez de competir
+// pela data (um aparelho novo marca a visita ao abrir e não pode passar por cima do perfil da conta).
+const juntarProg = (a, b) => { const ua = a.uso || {}, ub = b.uso || {}, u = (ua.ult || "") >= (ub.ult || "") ? ua : ub, c = Object.assign({}, b.conq || {});
+  for (const [k, d] of Object.entries(a.conq || {})) if (!c[k] || d < c[k]) c[k] = d;
+  return {uso: u.ult ? {ult: u.ult, seq: u.seq || 1, max: Math.max(ua.max || 0, ub.max || 0), dias: Math.max(ua.dias || 0, ub.dias || 0)} : null, conq: c}; };   // o que do perfil vai para a conta
 async function sbReq(caminho, o = {}){
   const h = {apikey: SB.chave, "Content-Type": "application/json"};
   if (o.auth !== false) { const t = await sbToken(); if (!t) throw Object.assign(new Error("sem sessão"), {status: 401}); h.Authorization = "Bearer " + t; }
@@ -438,8 +527,12 @@ async function sincronizar(){
       S.cad = Object.assign({corretora: "", corretagem: null}, S.cad || {});
       try { localStorage.setItem("estado", JSON.stringify(S)); localStorage.setItem("perfil_t", String(tpr)); } catch(e) {}
       M.setCorretagem(S.cad.corretagem); aplicarTema(); mudou = true;
-    } else if (!rp || tpl > tpr) {
-      const t = tpl || Date.now(), dados = Object.fromEntries(PERFIL.map(k => [k, S[k] === undefined ? null : S[k]]));
+    }
+    const pj = juntarProg(S, (rp && rp.dados) || {}), igual = (x) => JSON.stringify(x.uso || null) === JSON.stringify(pj.uso) && JSON.stringify(x.conq || {}) === JSON.stringify(pj.conq);
+    if (!igual(S)) { S.uso = pj.uso; S.conq = pj.conq; try { localStorage.setItem("estado", JSON.stringify(S)); } catch(e) {} mudou = true; }
+    if (!rp || tpl > tpr || !igual(rp.dados)) {
+      const t = Math.max(tpl, tpr, 0) || Date.now(), dados = Object.fromEntries(PERFIL.map(k => [k, S[k] === undefined ? null : S[k]]));
+      dados.uso = pj.uso; dados.conq = pj.conq;
       await sbReq("/rest/v1/perfis?on_conflict=user_id", {metodo: "POST", corpo: [{user_id: sessao.uid, dados, atualizado_em: new Date(t).toISOString()}], prefer: "resolution=merge-duplicates,return=minimal"});
       try { localStorage.setItem("perfil_t", String(t)); } catch(e) {}
     }
@@ -655,6 +748,7 @@ function navBar(){
 }
 function render(){
   aplicarJuro();
+  if (tela !== "desemp") conqNovas = [];
   // o ativo salvo pode não existir no dia carregado (papel novo que ficou de fora num pregão, ou dia antigo no ?teste=1)
   { const doDia = SNAP.por_data[S.data]; if (!doDia[S.ativo]) S.ativo = doDia.PETR4 ? "PETR4" : Object.keys(doDia)[0]; }
   const el = document.getElementById("app");
@@ -1024,6 +1118,7 @@ function desempenho(){
       const rp = fechamentoNoVenc(o.ativo, o.data, o.m.dias), v = rp && rp.venc <= hoje;
       return {o, venc, fecha: venc, res: v ? Math.round((M.resultadoNoVencimento(o.m, rp.preco) - (o.real.custos || 0)) * 100) / 100 : null, como: "vencimento", real: v}; }
     if (o.vivo) return {o, venc, fecha: o.vivo.d, res: o.vivo.r, como: o.vivo.regra, real: true};   // saiu ao vivo, no momento da regra
+    if (o.fim) return {o, venc, fecha: o.fim.d, res: o.fim.r, como: o.fim.como, real: true};   // resultado final gravado
     if (st && st.saida && !st.saida.pendente) return {o, venc, fecha: st.saida.dSaida, res: st.saida.r, como: st.saida.regra, real: true};
     const rep = fechamentoNoVenc(o.ativo, o.data, o.m.dias); const real = rep && rep.venc <= hoje;
     return {o, venc, fecha: venc, res: real ? M.resultadoNoVencimento(o.m, rep.preco) : null, como: "vencimento", real}; });
@@ -1061,7 +1156,7 @@ function vLista(){
   const L = abertas(), LR = L.filter(o => o.real), base = LR.length ? LR : L, tot = base.reduce((a,o)=>a+o.m.perdaMax,0);
   const caixa = base.filter(o => o.m.tese === "alta_com_caixa" || o.m.tese === "sinal_put").reduce((a,o)=>a+o.m.pernas[0][1].k*100*o.m.lotes,0);   // compra obrigatória: caixa preso até o vencimento
   const D = desempenho(), fimTela = (h) => h + `</section>` + D.enc + `<button class="btn" data-go="obj">Montar operação</button>` + D.rod;
-  let h = `<div class="top"><button class="back" data-go="obj" data-ini>‹ Início</button>${D.pill}</div><h1>Minhas operações</h1>` + D.topo
+  let h = `<div class="top"><button class="back" data-go="obj" data-ini>‹ Início</button>${D.pill}</div><h1>Minhas operações</h1>` + progressoHtml() + D.topo
     + `<section id="abertas" aria-label="Em aberto" style="display:flex;flex-direction:column;gap:14px"><h2 style="font-size:18px;margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">Em aberto${VIVO ? seloVivo() : PRO() ? "" : `<button class="back" data-go="pro" style="font-size:14px;font-weight:600">Ao vivo no Pro</button>`}</h2>`;
   if (!L.length) return fimTela(h + `<div class="card empty"><p>Nenhuma operação em aberto.</p><p class="small" style="margin-top:6px">Monte uma operação e simule, ou registre a que você executou na corretora, para acompanhá-la aqui.</p></div>`);
   const nR = LR.length, nS = L.length - nR;
@@ -1355,6 +1450,7 @@ function bind(){
 }
 // primeira abertura sem conta: a tela de entrar, com "Continuar sem conta" (os testes automáticos começam direto no Início)
 if (!sessao && !localStorage.getItem("semConta") && !navigator.webdriver) { tela = "login"; login.volta = "inicio"; }
+marcarPregao();
 render();
 atualizarStatus();
 sincronizarAvisos(false);
