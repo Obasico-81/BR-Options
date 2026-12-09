@@ -78,9 +78,29 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   7.962/2013). Falta a revisão jurídica.
 - **Testes do Pix e do cartão em produção (25/11):** as duas contas de teste estão canceladas.
 
+## Feito em 07–09/12/2026 (na sessão da atualização noturna, por engano)
+
+- **Supabase estava pausado** (plano grátis) em 09/12: login, sincronização, assinatura e webhook do Asaas fora do ar.
+  Reativado pelo painel do Supabase. Conferir no Asaas se a fila do webhook "Vaglio" foi pausada nesse período.
+- **Conta Parceiro** (no ar): status `parceiro` em `assinaturas` = Pro sem cobrança, sem Asaas (migration
+  `20261209120000_assinatura_parceiro.sql`; função `assinar` atualizada). Em Ajustes: "Conta Parceiro Vaglio, sem
+  cobrança." Lucas (+55 43 99696-1334, lucashds444@gmail.com) é Parceiro até 31/12/2099, para lives de divulgação.
+  Para criar outra: a pessoa entra uma vez no app e
+  `insert into assinaturas (user_id, status, pro_ate) values ('<uuid>', 'parceiro', '2099-12-31')`.
+- **Atualização noturna:** o agendamento das 01:17 UTC passou para 01:47 UTC (o das 12:17 continua).
+- **Gamificação em stand-by:** branch `gamificacao`, com `GAMIFICACAO.md` (decisões do dono e o que falta). Fora da
+  `assinatura` para não ir ao ar.
+- **Tempo real em stand-by:** o app já tem a fonte trocável (`aovivo.js`); falta a ponte no servidor (credencial do
+  fornecedor não pode ir para o celular; Railway sugerido) e a fonte remota no app. Pendente: fornecedor, escopo
+  (só acompanhar as abertas, ou também a montagem ao vivo) e hospedagem.
+- **Próximo: teste de usabilidade.** O `teste-usuarios/ROTEIRO.md` é de 25/11 e está desatualizado (sem login por SMS,
+  Premium, APK de produção, Vitrine, perfis). Proposta: trilha grátis para todos e trilha Premium (testadores como Conta
+  Parceiro por 30 dias), formulário de respostas num lugar só e guia para quem conduz. Pendente com o dono: acesso
+  Premium dos testadores, quantas pessoas e de que perfil, ao vivo ou sozinhos.
+
 ## Ainda antes de divulgar
 
-- **Supabase no plano pago** (o grátis pausa o projeto e tem limites baixos para tráfego de anúncio).
+- **Supabase no plano pago** (o grátis pausa o projeto e tem limites baixos para tráfego de anúncio). Já pausou uma vez, em 09/12.
 - **Twilio:** saldo para os SMS de login (em 25/11 um código levou alguns minutos para chegar). Pendente: remetente com a marca no RCS (chamado no suporte).
 - **Pixel da Meta** (se for medir anúncios): ID do pixel para instalar nas três páginas; a política de privacidade
   passa a mencioná-lo.
@@ -89,7 +109,7 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
 
 ## Atualização noturna
 
-O agendamento do GitHub (`atualizar.yml`, 01:17 e 12:17 UTC) falha com frequência. A tarefa agendada "VAGLIO - Atualização
+O agendamento do GitHub (`atualizar.yml`, 01:47 e 12:17 UTC) falha com frequência. A tarefa agendada "VAGLIO - Atualização
 diária dos preços" (claude.ai, 02:02 UTC de terça a sábado) roda na sessão de nuvem "VAGLIO - Atualização diária dos
 preços (não arquivar até o tempo real)", que tem o repositório (não arquivar essa sessão); ela confere e dispara o workflow se ele não rodou. A rotina antiga, presa ao
 chat de desenvolvimento, foi desligada em 25/11. Às vezes o passo
