@@ -280,18 +280,16 @@ function gravarEncerradas(){
   if (mud) save("historico", hs);
 }
 
-// --- Progresso (gamificação, 09/12/2026): premia constância e disciplina, nunca quantidade de operações reais nem
-// resultado em R$. Quase tudo sai do histórico (recalculável em qualquer aparelho); a sequência de pregões (S.uso) e as
-// conquistas já mostradas (S.conq) ficam no perfil, que vai para a conta.
+// --- Programa de pontos do Premium (09/12/2026): só operações reais, por mês, com 6 faixas e dias grátis de Premium
+// como prêmio (regras em supabase/functions/_compartilhado/pontos.mjs, as mesmas da apuração no servidor, que aplica
+// o prêmio no dia 3 do mês seguinte adiando a próxima cobrança). Em volta: nível pelos pontos de sempre, sequência de
+// meses com operação real, saída no plano e conquistas. As conquistas já mostradas (S.conq) ficam no perfil da conta.
 const CAL = (() => { const s = new Set(); for (const a of Object.values(SNAP.fechamentos || {})) for (const d in a) s.add(d); return [...s].sort(); })();
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const nomeMes = (m) => MESES[+m.slice(5, 7) - 1];
+let PREMIOS = [];   // apurações dos últimos meses (tabela premios da conta), da mais recente para a mais antiga
 // O progresso grava sem marcar o perfil como alterado (não pode passar por cima do capital e do risco da conta).
 function guardarProg(){ try { localStorage.setItem("estado", JSON.stringify(S)); } catch(e) {} agendarSincronia(); }
-// Visita no pregão atual: a sequência conta pregões seguidos em que o app foi aberto (qualquer hora até o pregão seguinte).
-function marcarPregao(){
-  const u = S.uso || {}, d = SNAP.data; if (u.ult === d) return;
-  const i = CAL.indexOf(d), j = u.ult ? CAL.indexOf(u.ult) : -1, seq = i > 0 && j >= 0 && i - j === 1 ? (u.seq || 0) + 1 : 1;
-  S.uso = {ult: d, seq, max: Math.max(u.max || 0, seq), dias: (u.dias || 0) + 1}; guardarProg();
-}
 // Operação real e a regra de saída: true se encerrou até 2 pregões depois de a regra ser atingida; false se passou disso
 // ou venceu sem encerrar; null se não se aplica (nenhuma regra atingida, encerrou antes da regra, ainda em aberto).
 function planoReal(o){
@@ -302,28 +300,33 @@ function planoReal(o){
   const k = CAL.indexOf(sd.d), lim = k >= 0 ? CAL[Math.min(k + 2, CAL.length - 1)] : sd.d;
   return fecha <= lim;
 }
-const NIVEIS = [[0, "Iniciante"], [60, "Aprendiz"], [180, "Praticante"], [360, "Estrategista"], [600, "Operador disciplinado"], [900, "Gestor de risco"], [1300, "Mestre das estruturas"]];
+const NIVEIS = [[0, "Iniciante"], [300, "Aprendiz"], [1000, "Praticante"], [2500, "Estrategista"], [5000, "Operador disciplinado"], [9000, "Gestor de risco"], [15000, "Mestre das estruturas"]];
 function progresso(){
-  const hs = load("historico", []), sims = hs.filter(o => !o.real), reais = hs.filter(o => o.real), u = S.uso || {};
-  const encSim = sims.filter(o => o.fim || o.vivo).length, encReal = reais.filter(o => o.real.saida).length;
-  const pl = reais.map(planoReal).filter(v => v !== null), noPlano = pl.filter(Boolean).length;
-  const noAlvo = sims.filter(o => (o.fim && o.fim.como === "alvo") || (o.vivo && o.vivo.regra === "alvo")).length;
-  const teses = new Set(hs.map(o => o.m.tese)).size, ativos = new Set(hs.map(o => o.ativo)).size;
-  const xp = sims.length * 10 + encSim * 5 + reais.length * 25 + encReal * 15 + noPlano * 20 + (u.dias || 0) * 2;
+  // como no servidor, só conta operação registrada até 5 dias depois da execução (o id é a hora do registro no app)
+  const regOk = (o) => { const d = new Date(o.id); return isNaN(d) || new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) <= addDias(o.real.data, 5); };
+  const reais = load("historico", []).filter(o => o.real && regOk(o)), mes = hojeISO().slice(0, 7), PT = window.Pontos;
+  const doMes = PT.pontosDoMes(reais, mes), meses = PT.mesesComPontos(reais);
+  const xp = meses.reduce((a, m) => a + PT.pontosDoMes(reais, m).total, 0);
   let n = 0; while (n + 1 < NIVEIS.length && xp >= NIVEIS[n + 1][0]) n++;
-  const prox = NIVEIS[n + 1] ? NIVEIS[n + 1][0] : null, base = NIVEIS[n][0];
+  // sequência: meses seguidos com operação real executada, contando o mês atual se já tiver uma (senão, até o anterior)
+  const comOp = new Set(reais.map(o => PT.mesDe(o.real.data))); let seq = 0, m = comOp.has(mes) ? mes : PT.mesAnterior(mes);
+  while (comOp.has(m)) { seq++; m = PT.mesAnterior(m); }
+  const pl = reais.map(planoReal).filter(v => v !== null), noPlano = pl.filter(Boolean).length;
+  const enc = reais.filter(o => o.real.saida), lucro = enc.reduce((a, o) => a + (+o.real.saida.res || 0), 0), comGanho = enc.filter(o => o.real.saida.res > 0).length;
+  const melhorFaixa = Math.max(0, ...meses.map(m => PT.pontosDoMes(reais, m).faixa));
+  const teses = new Set(reais.map(o => o.m.tese)).size, ativos = new Set(reais.map(o => o.ativo)).size;
   const c = (id, nome, desc, v, meta) => ({id, nome, desc, v: Math.min(v, meta), meta, ok: v >= meta});
   const conq = [
-    c("sim1", "Primeira simulação", "Confirme uma simulação.", sims.length, 1),
-    c("sim10", "Dez simulações", "Treine com 10 simulações.", sims.length, 10),
-    c("teses", "Três estratégias", "Teste 3 estratégias diferentes.", teses, 3),
+    c("real1", "Primeira real", "Copie uma operação e registre a execução na corretora.", reais.length, 1),
+    c("real10", "Dez operações reais", "Registre 10 operações executadas.", reais.length, 10),
+    c("ganho1", "Primeiro lucro", "Encerre uma operação real com ganho.", comGanho, 1),
+    c("lucro1k", "R$ 1.000 de lucro", "Some R$ 1.000 de resultado nas operações reais encerradas.", Math.max(0, Math.floor(lucro)), 1000),
+    c("teses", "Três estratégias", "Opere 3 estratégias diferentes.", teses, 3),
     c("ativos", "Três ativos", "Opere em 3 ativos diferentes.", ativos, 3),
-    c("alvo", "No alvo", "3 simulações que saíram no alvo.", noAlvo, 3),
-    c("real1", "Primeira real", "Registre uma operação executada na corretora.", reais.length, 1),
-    c("plano", "Plano cumprido", "Encerre 3 operações reais em até 2 pregões depois da regra de saída.", noPlano, 3),
-    c("seq5", "Constância", "Abra o app em 5 pregões seguidos.", u.max || 0, 5),
-    c("seq20", "Hábito", "Abra o app em 20 pregões seguidos.", u.max || 0, 20)];
-  return {xp, nivel: n + 1, nome: NIVEIS[n][1], base, prox, seq: u.ult === SNAP.data ? (u.seq || 0) : 0, max: u.max || 0, plano: {ok: noPlano, de: pl.length}, conq};
+    c("plano", "Plano cumprido", "Encerre 3 operações em até 2 pregões depois da regra de saída.", noPlano, 3),
+    c("meses3", "Constância", "Opere 3 meses seguidos.", seq, 3),
+    c("ouro", "Faixa Ouro", "Chegue à faixa Ouro num mês.", melhorFaixa, 3)];
+  return {mes, doMes, xp, nivel: n + 1, nome: NIVEIS[n][1], base: NIVEIS[n][0], prox: NIVEIS[n + 1] ? NIVEIS[n + 1][0] : null, seq, plano: {ok: noPlano, de: pl.length}, lucro, conq};
 }
 // Conquistas novas desde a última vez: anotadas no perfil e mostradas enquanto a tela Operações estiver aberta.
 let conqNovas = [];
@@ -334,18 +337,32 @@ function verConquistas(P){
   conqNovas = conqNovas.concat(novas.map(x => x.nome));
 }
 const ICO_CONQ = (ok) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ok ? '<circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 22l5-3 5 3-1.5-7.5"/>' : '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'}</svg>`;
+const barra = (pct, rot) => `<div role="progressbar" aria-label="${rot}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="height:8px;border-radius:999px;background:var(--track);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent)"></div></div>`;
+const diasTxt = (d) => `${d} ${d > 1 ? "dias" : "dia"} grátis`;
+const tabelaFaixas = (atual) => `<div style="display:flex;flex-direction:column">` + window.Pontos.FAIXAS.map(f => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);${f.n === atual ? "font-weight:700;color:var(--accent-text)" : ""}"><span>${f.n}. ${f.nome}</span><span class="small" style="white-space:nowrap">${fmtBR(f.min, 0)} pontos · ${diasTxt(f.dias)}</span></div>`).join("") + `</div>`;
+const REGRAS_PTS = () => { const T = window.Pontos.PTS; return `Pontos de cada operação real: ${T.registro} ao registrar a execução, ${T.encerramento} ao registrar o encerramento e, se fechar com ganho, ${T.lucroPorRisco} a cada 1× o risco da operação (até ${T.lucroMax}). Mês com ${T.bonusOps} ou mais operações registradas: mais ${T.bonus}. Os pontos zeram todo dia 1º; no dia 3, a faixa do mês anterior vira dias grátis de Premium, adiando a sua próxima cobrança. Só contam operações registradas até 5 dias depois da execução.`; };
 function progressoHtml(){
+  const T = window.Pontos;
+  if (!PRO()) return `<section class="card" aria-label="Programa de pontos"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="font-size:16px">Programa de pontos</h2><span class="pill real">Premium</span></div>
+    <p>No Premium, cada operação que você copiar e executar vale pontos. Quanto mais pontos no mês, mais dias grátis de Premium: até ${T.FAIXAS[T.FAIXAS.length - 1].dias} por mês.</p>${tabelaFaixas(0)}<button class="btn" data-go="pro">Conhecer o Premium</button></section>`;
   const P = progresso(); verConquistas(P);
-  const feitas = P.conq.filter(x => x.ok).length, pct = P.prox ? Math.round((P.xp - P.base) / (P.prox - P.base) * 100) : 100;
+  const d = P.doMes, f = T.FAIXAS.find(x => x.n === d.faixa), px = T.proximaFaixa(d.total), ini = f ? f.min : 0;
+  const pct = px ? Math.round((d.total - ini) / (px.min - ini) * 100) : 100, feitas = P.conq.filter(x => x.ok).length;
+  const st = ASSIN && ASSIN.status, aviso = st === "parceiro" ? "Conta Parceiro: os pontos aparecem, sem dias grátis." : st === "teste" ? "Os dias grátis valem depois do teste, com a assinatura paga." : st && st !== "ativa" ? "Os dias grátis valem para assinatura paga em dia." : "";
+  const ult = PREMIOS.find(x => x.mes < P.mes);
+  const ultTxt = !ult ? "" : ult.dias ? `${nomeMes(ult.mes)[0].toUpperCase() + nomeMes(ult.mes).slice(1)}: faixa ${T.FAIXAS[ult.faixa - 1].nome}, ${diasTxt(ult.dias)}${ult.status === "aplicado" ? " (aplicados)" : ult.status === "erro" ? " (vamos aplicar em breve)" : ""}.` : `Em ${nomeMes(ult.mes)}: ${fmtBR(ult.pontos, 0)} pontos, sem faixa.`;
   let h = "";
   if (conqNovas.length) h += `<div class="note" role="status"><p><strong>${conqNovas.length > 1 ? "Novas conquistas" : "Nova conquista"}:</strong> ${conqNovas.map(esc).join(", ")}.</p></div>`;
-  h += `<section class="card" aria-label="Seu progresso"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Seu progresso · nível ${P.nivel}</div><div style="font-size:20px;font-weight:700">${P.nome}</div></div><div class="small muted" style="white-space:nowrap">${P.xp} pontos</div></div>
-   <div role="progressbar" aria-label="Pontos até o próximo nível" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="height:8px;border-radius:999px;background:var(--track);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent)"></div></div>
-   <div class="small muted" style="margin-top:-6px">${P.prox ? `Faltam ${P.prox - P.xp} pontos para ${NIVEIS[P.nivel][1]}.` : "Nível máximo."}</div>
-   <div class="row3" style="border-top:1px solid var(--line);padding-top:10px"><div><div class="small muted">Sequência</div><div style="font-weight:700">${P.seq} ${P.seq === 1 ? "pregão" : "pregões"}</div><div class="small muted">recorde ${P.max}</div></div><div><div class="small muted">Saída no plano</div><div style="font-weight:700">${P.plano.de ? `${P.plano.ok} de ${P.plano.de}` : "—"}</div><div class="small muted">operações reais</div></div><div><div class="small muted">Conquistas</div><div style="font-weight:700">${feitas} de ${P.conq.length}</div></div></div>
-   <details class="det"><summary>Conquistas e pontos</summary><div style="display:flex;flex-direction:column;margin-top:4px">` +
-    P.conq.map(x => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)"><span style="color:${x.ok ? "var(--accent-text)" : "var(--muted)"}">${ICO_CONQ(x.ok)}</span><span style="flex:1"><span style="font-weight:600;display:block">${x.nome}</span><span class="small muted">${x.desc}</span></span><span class="small" style="font-weight:700;white-space:nowrap;color:${x.ok ? "var(--good)" : "var(--muted)"}">${x.ok ? "Feita" : `${x.v}/${x.meta}`}</span></div>`).join("") +
-    `<p class="small muted" style="border-top:1px solid var(--line);padding-top:10px">Pontos: simulação confirmada 10, simulação encerrada 5, operação real registrada 25, encerramento real registrado 15, saída no plano 20, cada pregão em que você abre o app 2. O progresso premia constância e disciplina, não o resultado em reais.</p></div></details></section>`;
+  h += `<section class="card" aria-label="Pontos do mês"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Pontos de ${nomeMes(P.mes)}</div><div style="font-size:28px;font-weight:700">${fmtBR(d.total, 0)}</div></div><div style="text-align:right"><div class="small muted">Faixa</div><div style="font-weight:700;color:var(--accent-text)">${f ? f.nome : "—"}</div>${f ? `<div class="small muted">${diasTxt(f.dias)}</div>` : ""}</div></div>
+   ${barra(pct, "Pontos até a próxima faixa")}<div class="small muted" style="margin-top:-6px">${px ? `Faltam ${fmtBR(px.min - d.total, 0)} pontos para ${px.nome} (${diasTxt(px.dias)}).` : "Faixa máxima do mês."}${aviso ? ` ${aviso}` : ""}</div>
+   <div class="row3" style="border-top:1px solid var(--line);padding-top:10px"><div><div class="small muted">Operações</div><div style="font-weight:700">${fmtBR(d.registro + d.encerramento, 0)}</div></div><div><div class="small muted">Lucro</div><div style="font-weight:700">${fmtBR(d.lucro, 0)}</div></div><div><div class="small muted">Bônus</div><div style="font-weight:700">${fmtBR(d.bonus, 0)}</div></div></div>
+   ${ultTxt ? `<p class="small muted">${ultTxt}</p>` : ""}
+   <details class="det"><summary>Faixas e regras</summary>${tabelaFaixas(d.faixa)}<p class="small muted" style="border-top:1px solid var(--line);padding-top:10px">${REGRAS_PTS()}</p></details></section>`;
+  h += `<section class="card" aria-label="Seu progresso"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><div class="small muted">Nível ${P.nivel}</div><div style="font-size:20px;font-weight:700">${P.nome}</div></div><div class="small muted" style="white-space:nowrap">${fmtBR(P.xp, 0)} pontos no total</div></div>
+   ${barra(P.prox ? Math.round((P.xp - P.base) / (P.prox - P.base) * 100) : 100, "Pontos até o próximo nível")}
+   <div class="row3" style="border-top:1px solid var(--line);padding-top:10px"><div><div class="small muted">Sequência</div><div style="font-weight:700">${P.seq} ${P.seq === 1 ? "mês" : "meses"}</div></div><div><div class="small muted">Saída no plano</div><div style="font-weight:700">${P.plano.de ? `${P.plano.ok} de ${P.plano.de}` : "—"}</div></div><div><div class="small muted">Conquistas</div><div style="font-weight:700">${feitas} de ${P.conq.length}</div></div></div>
+   <details class="det"><summary>Conquistas</summary><div style="display:flex;flex-direction:column;margin-top:4px">` +
+    P.conq.map(x => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)"><span style="color:${x.ok ? "var(--accent-text)" : "var(--muted)"}">${ICO_CONQ(x.ok)}</span><span style="flex:1"><span style="font-weight:600;display:block">${x.nome}</span><span class="small muted">${x.desc}</span></span><span class="small" style="font-weight:700;white-space:nowrap;color:${x.ok ? "var(--good)" : "var(--muted)"}">${x.ok ? "Feita" : `${fmtBR(x.v, 0)}/${fmtBR(x.meta, 0)}`}</span></div>`).join("") + `</div></details></section>`;
   return h;
 }
 
@@ -412,11 +429,11 @@ function save(k, v){
 const SB = {url: "https://xoljwckdiedcfoygbiij.supabase.co", chave: "sb_publishable_JCJEXNtelgr8_iulqzFlSg_VkFRCbMz"};
 var sessao = load("sessao", null), sinc = {rodando: false, ultima: null, erro: null, timer: null};   // var: save() pode rodar antes desta linha
 const PERFIL = ["capital", "perda", "cad", "tema", "pf"];   // o que do perfil vai para a conta
-// Progresso (sequência de pregões e conquistas vistas): vai junto no perfil da conta, mas se junta em vez de competir
+// Conquistas vistas: vão junto no perfil da conta, mas se junta em vez de competir
 // pela data (um aparelho novo marca a visita ao abrir e não pode passar por cima do perfil da conta).
-const juntarProg = (a, b) => { const ua = a.uso || {}, ub = b.uso || {}, u = (ua.ult || "") >= (ub.ult || "") ? ua : ub, c = Object.assign({}, b.conq || {});
+const juntarProg = (a, b) => { const c = Object.assign({}, b.conq || {});
   for (const [k, d] of Object.entries(a.conq || {})) if (!c[k] || d < c[k]) c[k] = d;
-  return {uso: u.ult ? {ult: u.ult, seq: u.seq || 1, max: Math.max(ua.max || 0, ub.max || 0), dias: Math.max(ua.dias || 0, ub.dias || 0)} : null, conq: c}; };   // o que do perfil vai para a conta
+  return {conq: c}; };
 async function sbReq(caminho, o = {}){
   const h = {apikey: SB.chave, "Content-Type": "application/json"};
   if (o.auth !== false) { const t = await sbToken(); if (!t) throw Object.assign(new Error("sem sessão"), {status: 401}); h.Authorization = "Bearer " + t; }
@@ -462,6 +479,7 @@ async function carregarAssinatura(){
   if (!sessao) { ASSIN = null; return; }
   // redesenha só se a assinatura mudou: a conferência repetida não pode levar a tela ao topo nem tirar o cursor do campo
   try { const r = await sbReq("/rest/v1/assinaturas?select=status,plano,forma,pro_ate,teste_ate"), antes = PRO(), antesJ = JSON.stringify(ASSIN); ASSIN = (r && r[0]) || {};
+    try { PREMIOS = (await sbReq("/rest/v1/premios?select=mes,pontos,faixa,dias,status&order=mes.desc&limit=3")) || []; } catch(e) { PREMIOS = []; }
     if (PRO() !== antes || ((tela === "pro" || tela === "cad") && JSON.stringify(ASSIN) !== antesJ)) { iniciarAoVivo(); if (tela !== "login") render(); } } catch(e) {}
 }
 // Voltou do pagamento (?assinatura=ok), ou, no APK, o pagamento abriu no navegador do celular: confere a cada 3 s até
@@ -528,11 +546,11 @@ async function sincronizar(){
       try { localStorage.setItem("estado", JSON.stringify(S)); localStorage.setItem("perfil_t", String(tpr)); } catch(e) {}
       M.setCorretagem(S.cad.corretagem); aplicarTema(); mudou = true;
     }
-    const pj = juntarProg(S, (rp && rp.dados) || {}), igual = (x) => JSON.stringify(x.uso || null) === JSON.stringify(pj.uso) && JSON.stringify(x.conq || {}) === JSON.stringify(pj.conq);
-    if (!igual(S)) { S.uso = pj.uso; S.conq = pj.conq; try { localStorage.setItem("estado", JSON.stringify(S)); } catch(e) {} mudou = true; }
+    const pj = juntarProg(S, (rp && rp.dados) || {}), igual = (x) => JSON.stringify(x.conq || {}) === JSON.stringify(pj.conq);
+    if (!igual(S)) { S.conq = pj.conq; try { localStorage.setItem("estado", JSON.stringify(S)); } catch(e) {} mudou = true; }
     if (!rp || tpl > tpr || !igual(rp.dados)) {
       const t = Math.max(tpl, tpr, 0) || Date.now(), dados = Object.fromEntries(PERFIL.map(k => [k, S[k] === undefined ? null : S[k]]));
-      dados.uso = pj.uso; dados.conq = pj.conq;
+      dados.conq = pj.conq;
       await sbReq("/rest/v1/perfis?on_conflict=user_id", {metodo: "POST", corpo: [{user_id: sessao.uid, dados, atualizado_em: new Date(t).toISOString()}], prefer: "resolution=merge-duplicates,return=minimal"});
       try { localStorage.setItem("perfil_t", String(t)); } catch(e) {}
     }
@@ -1450,7 +1468,6 @@ function bind(){
 }
 // primeira abertura sem conta: a tela de entrar, com "Continuar sem conta" (os testes automáticos começam direto no Início)
 if (!sessao && !localStorage.getItem("semConta") && !navigator.webdriver) { tela = "login"; login.volta = "inicio"; }
-marcarPregao();
 render();
 atualizarStatus();
 sincronizarAvisos(false);

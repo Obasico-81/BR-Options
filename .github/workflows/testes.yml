@@ -107,8 +107,11 @@ jobs:
       - name: Layout de computador (menu lateral, colunas, tabelas, de 1024 a 1920px)
         run: node testes/desktop.js
 
-      - name: Progresso — sequência de pregões, pontos, conquistas, saída no plano, resultado gravado das simuladas
+      - name: Programa de pontos e progresso — tela grátis e Premium, faixas, conquistas, resultado gravado das simuladas
         run: node testes/progresso.js
+
+      - name: Regras do programa de pontos (as mesmas do app e da função premiar-mes)
+        run: node testes/pontos_regras.mjs
 
       - name: Snapshot publicado (só o pregão mais recente)
         run: python testes/publicado.py
