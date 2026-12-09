@@ -26,15 +26,6 @@ def textos():
     return out
 
 
-def pontos_js():
-    """Regras do programa de pontos (as mesmas da função premiar-mes): o módulo vira window.Pontos no app."""
-    import re
-    t = open("supabase/functions/_compartilhado/pontos.mjs", encoding="utf-8").read()
-    corpo, exp = t.rsplit("export {", 1)
-    nomes = exp.split("}")[0]
-    return "(function(){\n" + corpo + "window.Pontos = {" + nomes + "};\n})();"
-
-
 def fonte_css():
     return FONTE % base64.b64encode(open("fontes/figtree-latin-wght-normal.woff2", "rb").read()).decode()
 
@@ -56,5 +47,5 @@ def snapshot_publicado(caminho="snapshot.json"):
 if __name__ == "__main__":
     snap = json.dumps(snapshot_publicado(), ensure_ascii=False, separators=(",", ":"))
     t = open("template.html", encoding="utf-8").read()
-    t = t.replace("/*TEXTOS*/", json.dumps(textos(), ensure_ascii=False)).replace("/*FONTE*/", fonte_css()).replace("/*MONTADOR*/", open("montador.js", encoding="utf-8").read() + "\n" + open("aovivo.js", encoding="utf-8").read() + "\n" + pontos_js()).replace("/*SNAPSHOT*/", snap)
+    t = t.replace("/*TEXTOS*/", json.dumps(textos(), ensure_ascii=False)).replace("/*FONTE*/", fonte_css()).replace("/*MONTADOR*/", open("montador.js", encoding="utf-8").read() + "\n" + open("aovivo.js", encoding="utf-8").read()).replace("/*SNAPSHOT*/", snap)
     open("index.html", "w", encoding="utf-8").write(t); print(len(t.encode("utf-8")) // 1024, "KB")
