@@ -43,7 +43,7 @@ const jaTestou = { ...base, teste_ate: "2026-10-01", status: "aguardando" };
 const s2 = R.aplicarEvento(criada, jaTestou, hoje);
 confere("conta que já usou o teste: assinatura criada não dá Pro até pagar", s2.status === "aguardando" && !s2.pro_ate && !s2.teste_ate, s2);
 // Pro em vigor e eventos ignorados
-confere("Pro em vigor: teste e atrasada dentro do prazo; vencido ou cancelado, não", R.temPro({ ...noTeste }, hoje) && R.temPro({ ...noTeste, status: "atrasada" }, hoje) && !R.temPro({ ...noTeste, pro_ate: "2026-11-19" }, hoje) && !R.temPro({ ...noTeste, status: "cancelada" }, hoje));
+confere("Pro em vigor: teste e atrasada dentro do prazo; vencido ou cancelado, não", R.temPro({ ...noTeste }, hoje) && R.temPro({ ...noTeste, status: "atrasada" }, hoje) && R.temPro({ ...noTeste, status: "interna" }, hoje) && !R.temPro({ ...noTeste, pro_ate: "2026-11-19" }, hoje) && !R.temPro({ ...noTeste, status: "cancelada" }, hoje));
 confere("assinatura criada pela API (Pix, sem checkout) não mexe na linha", R.aplicarEvento({ event: "SUBSCRIPTION_CREATED", subscription: { id: "sub2" } }, pixLinha, hoje) === null);
 confere("checkout concluído sem conta (conta excluída): a assinatura é devolvida para cancelar; Pix pela API, não",
   R.orfaParaCancelar(criada, null) === "sub1" && R.orfaParaCancelar({ event: "SUBSCRIPTION_CREATED", subscription: { id: "sub2" } }, null) === null && R.orfaParaCancelar(criada, base) === null);
