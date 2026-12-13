@@ -125,6 +125,7 @@ async function app() {
     const real = await p.locator("#app").innerText();
     confere("app ao vivo: a real mostra 'Se encerrar agora', o aviso e a ordem pronta (vender e comprar, perna a perna)",
       /Se encerrar agora/.test(real) && /Alvo atingido às \d\d:\d\d/.test(real) && /Vender\s+\d+ \S+\s+a R\$/.test(real) && /Comprar\s+\d+ \S+\s+a R\$/.test(real), real.slice(0, 400));
+    confere("app ao vivo: com cotação do pregão, os campos de preço digitado não aparecem", (await p.locator("[id^=apreco]").count()) === 0);
     await p.evaluate(() => { selId = 1; slider = null; tela = "acomp"; render(); }); await p.waitForTimeout(300);
     const sim = await p.locator("#app").innerText();
     confere("app ao vivo: a simulada mostra a saída executada (Vendeu, Recomprou) e a hora", /Saiu no alvo em \d\d\/\d\d\/\d{4}, às \d\d:\d\d/.test(sim) && /Vendeu/.test(sim) && /Recomprou/.test(sim), sim.slice(0, 300));

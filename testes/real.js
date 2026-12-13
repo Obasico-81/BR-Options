@@ -62,6 +62,27 @@ const r2 = (x) => Math.round(x * 100) / 100, br = (n) => n.toFixed(2).replace(".
     const lst = await p.evaluate(() => { tela = "acomp"; selId = null; render(); return document.getElementById("app").innerText; });
     confere("operação real com a regra atingida continua em aberto, marcada na lista", /1 real/.test(lst) && lst.includes("regra atingida"), lst.slice(0, 200));
     await p.click(`[data-op="${o.id}"]`); await p.waitForTimeout(300);
+    // "Se encerrar agora" com o preço digitado: mesma conta do ao vivo (resultadoAgora), regra de saída e nada gravado
+    { const gravado = () => p.evaluate(() => localStorage.getItem("historico")), antes = await gravado(), res = () => p.innerText("#agora-res");
+      const hojeD = await p.evaluate(() => hojeISO()), fmtR = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + "R$ " + Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+      const digita = async (px) => { for (let i = 0; i < px.length; i++) await p.locator(`#apreco${i}`).pressSequentially(br(px[i])); };
+      const limpa = async () => { for (let i = 0; i < esp.pernas.length; i++) await p.fill(`#apreco${i}`, ""); };
+      const conta = (px) => M.resultadoAgora(esp, Object.fromEntries(esp.pernas.map(([, x], i) => [x.s, [px[i], px[i]]])));
+      confere("preço digitado: um campo por opção, com o lado certo (vender a comprada, recomprar a vendida) e sem resultado antes de preencher",
+        (await p.locator("[id^=apreco]").count()) === esp.pernas.length && (await p.locator("[data-digitado]").count()) === 0 && /Preencha o preço de cada opção/.test(await res())
+        && (await p.locator("label", { has: p.locator("[id^=apreco]") }).allInnerTexts()).every((t, i) => t.includes(`${esp.pernas[i][0] > 0 ? "Vender" : "Recomprar"} ${esp.pernas[i][1].s}`)));
+      await p.fill("#apreco0", "1,2x"); confere("preço digitado: texto inválido pede para conferir", /Confira o preço digitado/.test(await res()));
+      await limpa();
+      for (const [nome, px] of [["preços da entrada", precos], ["alvo", esp.pernas.map(([l]) => (l > 0 ? r2(longaMeio + 0.2) : 0.01))], ["limite", esp.pernas.map(([l]) => (l > 0 ? 0.02 : 0.01))]]) {
+        await digita(px); const r = conta(px), rg = M.regraDeSaida(esp, [{ d: hojeD, r }], vencISO), t = await res();
+        confere(`preço digitado (${nome}): resultado com as taxas da saída e a regra que esses preços atingem`, t.includes(fmtR(r)) && /Preços digitados às \d\d:\d\d/.test(t) && t.includes("custos da nota de entrada (R$ 10,00)")
+          && t.includes("Sair no alvo") === (rg?.regra === "alvo") && t.includes("Sair no limite") === (rg?.regra === "limite") && t.includes("prazo de saída") === (rg?.regra === "prazo") && (nome !== "alvo" || hojeD >= vencISO || rg?.regra === "alvo"), { r, rg, t });
+        if (nome === "preços da entrada") { confere("preço digitado: o cursor continua no campo", await p.evaluate((n) => document.activeElement.id === `apreco${n}`, px.length - 1));
+          await p.evaluate(() => render()); confere("preço digitado: redesenhar a tela (volta da corretora) mantém os preços", (await res()) === t && (await p.inputValue("#apreco0")) === br(px[0])); }
+        // a trava do dia pode não ter limite definido: confere o aviso com um limite posto na mesma operação
+        if (nome === "limite" && hojeD < vencISO) confere("preço digitado: passar do limite avisa a regra", await p.evaluate(() => { const P = opSel(); return /Sair no limite” \(−R\$ 1\) foi atingida/.test(digitadoRes({ ...P, m: { ...P.m, stop: -1 } })); }));
+        await limpa(); }
+      confere("preço digitado: nada é gravado na operação", (await gravado()) === antes); }
     // uma simulada junto; a lista separa as duas
     await p.evaluate((t) => { tese = t; ciente = true; tela = "cen"; render(); }, esc.t); await p.click("#confirmar"); await p.waitForTimeout(500);
     await p.click('#nav [data-nav="acomp"]'); await p.waitForTimeout(300);
@@ -77,6 +98,7 @@ const r2 = (x) => Math.round(x * 100) / 100, br = (n) => n.toFixed(2).replace(".
     await p.click("#registrar-saida"); await p.waitForTimeout(300);
     const fech = await p.evaluate((id) => load("historico", []).find((x) => x.id === id).real.saida, o.id);
     confere("encerramento: resultado = preços de saída − prêmio − custos de entrada e saída", fech && fech.res === resEsp, { fech, resEsp });
+    confere("preço digitado: some depois do encerramento", (await p.locator("[id^=apreco]").count()) === 0);
     await p.click('#nav [data-nav="acomp"]'); await p.waitForTimeout(300);
     const lista2 = await p.innerText("#abertas");
     confere("Minhas operações: a real encerrada sai da lista; a simulada continua", !lista2.includes("Reais") && /1 simulada/.test(lista2), lista2.slice(0, 200));
