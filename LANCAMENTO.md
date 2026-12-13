@@ -84,7 +84,8 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   Reativado pelo painel do Supabase. Conferir no Asaas se a fila do webhook "Vaglio" foi pausada nesse período.
 - **Conta Parceiro** (no ar): status `parceiro` em `assinaturas` = Pro sem cobrança, sem Asaas (migration
   `20261209120000_assinatura_parceiro.sql`; função `assinar` atualizada). Em Ajustes: "Conta Parceiro Vaglio, sem
-  cobrança." Lucas (+55 43 99696-1334, lucashds444@gmail.com) é Parceiro até 31/12/2099, para lives de divulgação.
+  cobrança." Há uma conta Parceiro até 31/12/2099, para lives de divulgação (quem é: tabela `assinaturas` no Supabase; este
+  repositório é público, então nome, telefone e e-mail de pessoas não entram aqui).
   Para criar outra: a pessoa entra uma vez no app e
   `insert into assinaturas (user_id, status, pro_ate) values ('<uuid>', 'parceiro', '2099-12-31')`.
 - **Atualização noturna:** o agendamento das 01:17 UTC passou para 01:47 UTC (o das 12:17 continua).
@@ -97,6 +98,17 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   Premium, APK de produção, Vitrine, perfis). Proposta: trilha grátis para todos e trilha Premium (testadores como Conta
   Parceiro por 30 dias), formulário de respostas num lugar só e guia para quem conduz. Pendente com o dono: acesso
   Premium dos testadores, quantas pessoas e de que perfil, ao vivo ou sozinhos.
+
+## Cotação com atraso de 15 min: não há caminho gratuito (verificado em 13/12/2026)
+
+- **Yahoo e Google:** têm a ação (PETR4), não a opção (PETRL459 não existe em nenhum dos dois). O Yahoo proíbe
+  redistribuir os dados.
+- **Site da B3** (`cotacao.b3.com.br`): tem ação e opção, mas só o último negócio, sem melhor compra e melhor venda, que
+  é o que o `aovivo.js` usa no "se encerrar agora". Os termos de uso proíbem uso comercial sem autorização por escrito.
+- **Caminho permitido:** licença de distribuição da B3 na modalidade Atraso | Snapshot (a mais barata; preço no item
+  4.1.1 da Política Comercial de Market Data do ano), mais um distribuidor autorizado que entregue os dados. Perguntar
+  ao distribuidor: preço do serviço e se o atraso inclui melhor compra e venda das opções.
+- O modelo de hoje (fechamento do dia anterior) pode ser distribuído sem custo, segundo a FAQ de distribuidores da B3.
 
 ## Ainda antes de divulgar
 
