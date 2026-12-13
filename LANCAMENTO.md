@@ -110,6 +110,20 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   ao distribuidor: preço do serviço e se o atraso inclui melhor compra e venda das opções.
 - O modelo de hoje (fechamento do dia anterior) pode ser distribuído sem custo, segundo a FAQ de distribuidores da B3.
 
+## Pronto no `lancamento`, ainda não publicado (13/12/2026)
+
+- **"Se encerrar agora" com o preço da corretora** (`digitadoHtml` em `template.html`): na operação em aberto, um campo
+  por opção; a pessoa digita e o app faz a conta do ao vivo (`resultadoAgora`) e avisa se atingiu uma regra de saída.
+  Só no Pro (mostra os símbolos), nada é gravado, e some quando houver cotação ao vivo.
+- **Acesso de avaliação** (status `avaliacao`) para os testadores.
+
+## Defeito aberto: operação que já nasce no prazo de saída (achado em 13/12/2026, também no ar)
+
+`montar` aceita opção a partir de 7 dias (`jmin` em `montador.js`; o `montador.py` espelha), e a regra de prazo manda
+sair 7 dias antes do vencimento. Com os dados de 11/12, escolher 23/12 ou 30/12 em BOVA11 ou PETR4 monta uma trava que
+vence em 18/12 e já está no prazo de saída. Por isso `testes/aovivo.js` falha (7 casos). O `testes/marcacao.js` falha em
+1 caso por outro motivo: o teste fixa o vencimento em 18/12. Enquanto não corrigir, o CI fica vermelho ao publicar.
+
 ## Ainda antes de divulgar
 
 - **Supabase no plano pago** (o grátis pausa o projeto e tem limites baixos para tráfego de anúncio). Já pausou uma vez, em 09/12.
