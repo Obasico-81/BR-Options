@@ -41,6 +41,7 @@ const confere = (nome, ok, extra) => { console.log((ok ? "OK    " : "FALHA ") + 
       await p.evaluate(() => { selId = 1; slider = null; tela = "acomp"; render(); }); await p.waitForTimeout(300);
       confere(`${nome}: grátis — Sua operação sem as opções, com "Copiar parâmetros" levando ao Pro e o convite ao vivo`,
         (await pernas()).length === 0 && (await p.locator("button", { hasText: "Copiar parâmetros" }).getAttribute("data-go")) === "pro" && (await p.locator(".tease").count()) === 1);
+      confere(`${nome}: grátis — sem os campos de preço digitado (eles mostram quais são as opções)`, (await p.locator("[id^=apreco]").count()) === 0);
       // tempo real: só no Pro
       await abrir("&aovivo=sim&passo=100&semente=3"); await p.evaluate(() => { selId = null; tela = "acomp"; render(); }); await p.waitForTimeout(1500);
       confere(`${nome}: grátis — sem tempo real mesmo com fonte (sem selo, sem "se encerrar agora")`, (await p.locator(".vivo").count()) === 0 && (await p.locator("[data-agora]").count()) === 0 && await p.evaluate(() => VIVO === null));

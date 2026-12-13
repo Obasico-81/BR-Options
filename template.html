@@ -225,7 +225,7 @@ const fmtBR = (n, dec) => n === null || n === undefined || n === "" ? "" : Numbe
 const TESTE = /[?&]teste=1/.test(location.search);   // modo teste: deixa escolher o dia dos preços
 if (!TESTE || !SNAP.por_data[S.data]) S.data = SNAP.data;
 const DIAS_VELHOS = Math.floor((Date.now() - new Date(SNAP.data + "T12:00:00Z")) / 86400000), DEFASADO = DIAS_VELHOS > 5 && !TESTE;
-let tela = "obj", tese = null, ciente = false, slider = null, per = "90", pDe = "", pAte = "", selId = null, perfilAberto = false, ativoAberto = false, realF = null, saidaF = null, desTipo = null, doc = "termos";
+let tela = "obj", tese = null, ciente = false, slider = null, per = "90", pDe = "", pAte = "", selId = null, perfilAberto = false, ativoAberto = false, realF = null, saidaF = null, agoraF = null, desTipo = null, doc = "termos";
 let expFiltro = "tudo", expOrdem = "ativo", voltaCartao = "obj", voltaPro = "obj", planoEsc = "anual";   // Vitrine: filtro, ordem; para onde o "Voltar" do cartão leva
 // Computador: a partir de 1024px de largura, menu lateral e telas em colunas (mesmo critério do CSS). Ao mudar a largura
 // da janela, a tela é refeita.
@@ -1223,6 +1223,34 @@ function vDoc(){
   return `<div class="top"><button class="back" data-go="cad">‹ Ajustes</button></div><article class="doc">${TEXTOS[doc] || ""}</article><button class="btn sec2" data-go="cad">Voltar</button>`;
 }
 
+// --- "Se encerrar agora" com o preço da corretora. Sem cotação do pregão no app, a pessoa digita o preço que está vendo
+// e o app faz a mesma conta do ao vivo (M.resultadoAgora) e confere as regras de saída. Nada é gravado: o preço só vale
+// na hora em que foi digitado (some ao trocar de operação, de dia ou ao fechar o app). Só no Pro, que mostra as opções.
+function digitado(P){
+  const d = hojeISO();
+  if (!agoraF || agoraF.id !== P.id || agoraF.d !== d) agoraF = {id: P.id, d, txt: P.m.pernas.map(() => ""), hora: ""};
+  return agoraF;
+}
+function digitadoRes(P){
+  const f = digitado(P), m = P.m, px = f.txt.map(numBR);
+  if (px.some(n => n !== null && !(n >= 0))) return `<p class="small" style="color:var(--bad)">Confira o preço digitado. Exemplo: 1,25.</p>`;
+  if (px.some(n => n === 0)) return `<p class="small muted">Com preço zero não há com quem negociar agora, e o app não calcula.</p>`;
+  if (px.some(n => n === null)) return `<p class="small muted">Preencha o preço de cada opção para ver o resultado.</p>`;
+  const r = M.resultadoAgora(m, Object.fromEntries(m.pernas.map(([, x], i) => [x.s, [px[i], px[i]]])));
+  if (r === null) return "";
+  const rg = M.regraDeSaida(m, [{d: f.d, r}], addDias(P.data, m.dias)), custos = P.real && P.real.custos;
+  const REGRA = {alvo: `A regra “Sair no alvo” (${sgn(m.alvo)}) foi atingida com esses preços.`, limite: `A regra “Sair no limite” (${sgn(m.stop)}) foi atingida com esses preços.`, prazo: "Chegou o prazo de saída."};
+  return `<div data-digitado style="font-size:30px;font-weight:700;white-space:nowrap;color:${r > 0 ? "var(--good)" : r < 0 ? "var(--bad)" : "inherit"}">${r === 0 ? "R$ 0" : sgn(r)}</div>${rg ? `<p class="small" style="margin-top:6px"><strong>${REGRA[rg.regra]}</strong></p>` : ""}
+   <p class="small muted" style="margin-top:6px">Preços digitados às ${f.hora}. Já desconta as taxas da B3${S.cad.corretagem ? " e a corretagem" : ""} da saída${custos ? `, mas não os custos da nota de entrada (${brl(custos, 2)})` : ""}. Antes de imposto.</p>`;
+}
+function digitadoHtml(P){
+  const f = digitado(P), st = STATUS.get(P.id), dRef = st && st.hoje ? st.hoje.d : null, ref = dRef ? PRECOS_OK.get(dRef) : null;
+  return `<section class="card"><h2 style="font-size:16px">Se encerrar agora</h2><p class="small muted">Digite os preços que a sua corretora mostra neste momento.</p>
+   <div class="row3">${P.m.pernas.map(([l, x], i) => { const p = ref && ref[x.s];
+    return `<label class="f"><span><strong style="color:var(--ink)">${l > 0 ? "Vender" : "Recomprar"} ${esc(x.s)}</strong><br>${l > 0 ? "Melhor preço de compra" : "Melhor preço de venda"}${p ? `<br>Em ${dBR(dRef)}: ${brl(p[l > 0 ? 0 : 1], 2)}` : ""}</span><input id="apreco${i}" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(f.txt[i])}"></label>`; }).join("")}</div>
+   <div id="agora-res" aria-live="polite">${digitadoRes(P)}</div></section>`;
+}
+
 function vAcomp(){
   if (selId===null || !opSel()) return vLista();
   const P = opSel();
@@ -1248,6 +1276,7 @@ function vAcomp(){
       <p class="small muted" style="margin-top:8px">Vendendo cada perna comprada pelo melhor comprador e recomprando a vendida pelo melhor vendedor, com as taxas da saída.${R && P.vivo ? " Encerrou na corretora? Registre o encerramento." : ""}</p></section>`;
     else if (st && st.hoje && !fechada) h += `<section class="card"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px"><div><div class="small muted">Se encerrar hoje</div><div style="font-size:26px;font-weight:700;color:${st.hoje.r>0?"var(--good)":st.hoje.r<0?"var(--bad)":"inherit"}">${st.hoje.r===0?"R$ 0":sgn(st.hoje.r)}</div></div><div class="small muted" style="text-align:right">Fechamento de<br>${dBR(st.hoje.d)}</div></div>
       <p class="small muted" style="margin-top:6px">Pelo preço médio de fechamento de cada perna, entre a melhor compra e a melhor venda. Na corretora, o preço pode ser pior.</p>${st.saida?`<p class="small" style="margin-top:6px"><strong>${REGRA[st.saida.regra]}</strong> no fechamento de ${dBR(st.saida.d)}. ${st.saida.pendente ? "A saída é no próximo pregão." : `Saída no pregão seguinte, ${dBR(st.saida.dSaida)}: ${st.saida.r === 0 ? "R$ 0" : sgn(st.saida.r)}.`}${R ? " Se você encerrou na corretora, registre o encerramento." : ""}</p>`:""}</section>`;
+    if (PRO() && !VIVO && abertas().some(o => o.id === P.id)) h += digitadoHtml(P);
     if (!PRO() && !fechada && !P.vivo) h += `<button class="card tease" data-go="pro"><span><strong>Ao vivo, com aviso na hora da saída</strong><span class="small muted">Quanto você receberia se encerrasse agora, durante o pregão, e o aviso quando o alvo, o limite ou o prazo é atingido.</span></span><span class="pill real">Pro</span></button>`;
   }
   if (!fechada) {
@@ -1331,6 +1360,9 @@ function bind(){
   const rg = q("#registrar"); if (rg) rg.onclick = () => { const m0 = montagem(tese); if (typeof m0 === "string") return; const m = realMontada(realF, m0); if (!m || realProblema(realF, m)) return;
     const hs = load("historico", []); selId = Date.now(); hs.push({m, ativo: S.ativo, data: S.data, id: selId, cor: S.cad.corretagem, real: {data: realF.data, custos: realF.custos, montada: {premio: m0.premio, perdaMax: m0.perdaMax, lotes: m0.lotes}}});
     save("historico", hs); realF = null; slider = null; tela = "acomp"; render(); atualizarStatus(); sincronizarAvisos(true); };
+  // "se encerrar agora" com o preço digitado: só o resultado muda na tela, para não tirar o cursor do campo
+  document.querySelectorAll("[id^=apreco]").forEach(e => e.oninput = () => { const P = opSel(); if (!P) return;
+    const f = digitado(P); f.txt[+e.id.slice(6)] = e.value; f.hora = horaBR(new Date()); q("#agora-res").innerHTML = digitadoRes(P); });
   // registrar encerramento
   const is = q("#ir-sair"); if (is) is.onclick = () => { saidaF = null; tela = "sair"; render(); };
   rf("sdata", v => { saidaF.data = v; }); rf("scustos", v => { const n = numBR(v); saidaF.custos = n === null || !(n >= 0) ? null : custoBR(n); });
