@@ -36,7 +36,10 @@ SINT = {"credito": CRED,
         "zero": [("C", 10.0, 0.40, 0.44, 1000, 45, "SINTD100"), ("C", 10.5, 0.44, 0.48, 1000, 45, "SINTD105")],
         "igual": [("C", 10.0, 0.90, 1.00, 1000, 45, "SINTE100"), ("C", 10.5, 0.50, 0.55, 1000, 45, "SINTE105")],
         "largura": [("C", 10.0, 0.90, 1.00, 1000, 45, "SINTB100"), ("C", 10.5, 0.45, 0.50, 1000, 45, "SINTB105")],
-        "segue": CRED + [("C", 10.0, 0.40, 0.44, 1000, 50, "SINTC100"), ("C", 10.5, 0.20, 0.22, 1000, 50, "SINTC105")]}
+        "segue": CRED + [("C", 10.0, 0.40, 0.44, 1000, 50, "SINTC100"), ("C", 10.5, 0.20, 0.22, 1000, 50, "SINTC105")],
+        # vencimento no prazo de saída (7 dias) não entra; com 8 dias, entra (montar com prazo 12 e sinal sem margem)
+        "curto7": [("C", 10.0, 0.40, 0.44, 1000, 7, "SINTF100"), ("C", 10.5, 0.20, 0.22, 1000, 7, "SINTF105")],
+        "curto8": [("C", 10.0, 0.40, 0.44, 1000, 8, "SINTG100"), ("C", 10.5, 0.20, 0.22, 1000, 8, "SINTG105")]}
 
 
 def serie_tend(tipo, n=170):
@@ -144,6 +147,8 @@ def lado_python(cor):
         ch = [Opcao(*o) for o in ch]
         res[f"sint/{nm}/alta"] = curto(montar("alta", 10.0, ch, 0.3, perda_aceita=300, caixa=30000))
         res[f"sint/{nm}/sinal"] = curto(montar_sinal(10.0, ch, 0.3, 300, 10.0, 10.5, 30, estrutura="trava", caixa=30000))
+        if nm.startswith("curto"): res[f"sint/{nm}/alta12"] = curto(montar("alta", 10.0, ch, 0.3, perda_aceita=300, prazo_alvo=12, caixa=30000))
+        if nm.startswith("curto"): res[f"sint/{nm}/sinal0"] = curto(montar_sinal(10.0, ch, 0.3, 300, 10.0, 10.5, 0, estrutura="trava", caixa=30000, margem_prazo=0))
     set_corretagem(None)
     return res
 
@@ -185,7 +190,9 @@ for(const [t,x] of Object.entries(TEND)) for(const ifr of [0,1]) out['tend/sint_
 const curto=(m)=>typeof m==='string'?m:[m.lotes,m.premio,m.perdaMax,m.pernas.map(([l,o])=>[l,o.s,o.d])];
 for(const [nm,ch0] of Object.entries(SINT)){ const ch=ch0.map(([t,k,b,a,v,d,s])=>({t,k,b,a,v,d,s}));
   out['sint/'+nm+'/alta']=curto(M.montar('alta',10,ch,0.3,300,{caixa:30000}));
-  out['sint/'+nm+'/sinal']=curto(M.montarSinal(10,ch,0.3,300,10,10.5,30,{estrutura:'trava',caixa:30000})); }
+  out['sint/'+nm+'/sinal']=curto(M.montarSinal(10,ch,0.3,300,10,10.5,30,{estrutura:'trava',caixa:30000}));
+  if(nm.startsWith('curto')) out['sint/'+nm+'/alta12']=curto(M.montar('alta',10,ch,0.3,300,{prazoAlvo:12,caixa:30000}));
+  if(nm.startsWith('curto')) out['sint/'+nm+'/sinal0']=curto(M.montarSinal(10,ch,0.3,300,10,10.5,0,{estrutura:'trava',caixa:30000,margemPrazo:0})); }
 console.log(JSON.stringify(out));
 """
 
@@ -208,7 +215,16 @@ ESPERADO = {"sint/credito/alta": lambda v: v == INC + "comprar SINTA100 e vender
             "sint/segue/alta": lambda v: isinstance(v, list) and v[3] == [[1, "SINTC100", 50], [-1, "SINTC105", 50]] and v[0] == 12,
             "sint/credito/sinal": lambda v: v == INC + "comprar SINTA100 e vender SINTA105 daria crédito de R$ 38" + FIM,
             "sint/largura/sinal": lambda v: v == INC + "comprar SINTB100 e vender SINTB105 custaria R$ 55, e a trava paga no máximo R$ 50. O app não monta esta operação com esses preços.",
-            "sint/segue/sinal": lambda v: isinstance(v, list) and v[3] == [[1, "SINTC100", 50], [-1, "SINTC105", 50]]}
+            "sint/segue/sinal": lambda v: isinstance(v, list) and v[3] == [[1, "SINTC100", 50], [-1, "SINTC105", 50]],
+            # vencimento de 7 dias (o prazo de saída) nunca entra; o de 8 entra quando o prazo pedido é curto
+            "sint/curto7/alta": lambda v: v == SEM_PRAZO, "sint/curto8/alta": lambda v: v == SEM_PRAZO,
+            "sint/curto7/sinal": lambda v: v == "Sem vencimento depois do prazo do sinal (30 dias, mais margem de 10).",
+            "sint/curto8/sinal": lambda v: v == "Sem vencimento depois do prazo do sinal (30 dias, mais margem de 10).",
+            "sint/curto7/alta12": lambda v: v == SEM_PRAZO,
+            "sint/curto8/alta12": lambda v: isinstance(v, list) and v[3] == [[1, "SINTG100", 8], [-1, "SINTG105", 8]],
+            "sint/curto7/sinal0": lambda v: v == "Sem vencimento depois do prazo do sinal (0 dias, mais margem de 0).",
+            "sint/curto8/sinal0": lambda v: isinstance(v, list) and v[3] == [[1, "SINTG100", 8], [-1, "SINTG105", 8]]}
+SEM_PRAZO = "Sem opções líquidas no prazo pedido. Tente outro prazo ou outro ativo."
 # tendência nas séries sintéticas: a cor esperada (sem IFR, com IFR)
 TEND_ESP = {"alta": ("alta",) * 2, "queda": ("queda",) * 2, "plana": ("neutro",) * 2, "curta": (None,) * 2,
             "buracos": ("alta",) * 2, "ifr_q": ("queda", "neutro"), "ifr_a": ("alta", "neutro")}

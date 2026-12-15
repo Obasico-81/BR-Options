@@ -39,6 +39,14 @@ confere("saidaDaRegra: o dia do vencimento não serve de saída (fica pendente; 
 confere("saidaDaRegra: nenhuma regra -> null", M.saidaDaRegra(m, [{ d: "2026-10-01", r: 50 }], venc) === null);
 // compra simples: a call de PETR4 pode estar sem liquidez no dia (ex.: 19/11/2026); procura em outros ativos e prazos
 const compra = Object.values(snap.ativos).flatMap((x) => [45, 30, 60, 15, 75, 90].map((pz) => [x, pz])).map(([x, pz]) => M.montarAposta("alta", x.S, x.chain, x.iv, 2000, { prazoAlvo: pz })).find((x) => typeof x !== "string");
+// vencimento no prazo de saída não entra: com 7 dias a trava já nasceria no prazo (defeito até 13/12/2026)
+{ const cad = (d) => [{ t: "C", k: 10, b: 0.4, a: 0.44, v: 1000, d, s: "SINTF100" }, { t: "C", k: 10.5, b: 0.2, a: 0.22, v: 1000, d, s: "SINTF105" }];
+  const m7 = M.montar("alta", 10, cad(7), 0.3, 300, { prazoAlvo: 12, caixa: 30000 }), m8 = M.montar("alta", 10, cad(8), 0.3, 300, { prazoAlvo: 12, caixa: 30000 });
+  const s7 = M.montarSinal(10, cad(7), 0.3, 300, 10, 10.5, 0, { estrutura: "trava", caixa: 30000, margemPrazo: 0 }), s8 = M.montarSinal(10, cad(8), 0.3, 300, 10, 10.5, 0, { estrutura: "trava", caixa: 30000, margemPrazo: 0 });
+  confere("montar: não usa vencimento que já está no prazo de saída (7 dias); com 8 dias, usa", typeof m7 === "string" && typeof m8 !== "string" && m8.dias === 8 && m8.dias > m8.saidaDias, { m7, m8: typeof m8 === "string" ? m8 : m8.dias });
+  confere("montarSinal: idem, mesmo sem margem de prazo", typeof s7 === "string" && typeof s8 !== "string" && s8.dias === 8, { s7, s8: typeof s8 === "string" ? s8 : s8.dias });
+  const curtas = Object.values(snap.ativos).flatMap((x) => [10, 12, 15, 19, 22].map((p) => M.montar("alta", x.S, x.chain, x.iv, 3000, { prazoAlvo: p, caixa: 30000 }))).filter((x) => typeof x !== "string");
+  confere("montar (cadeia do dia, prazos de 10 a 22 dias): nenhuma operação nasce no prazo de saída", curtas.every((x) => x.dias > x.saidaDias), curtas.map((x) => x.dias)); }
 confere("regraDeSaida: compra simples não tem regra (só vencimento)", typeof compra !== "string" && M.regraDeSaida(compra, [{ d: "2026-10-01", r: 99999 }, { d: "2026-12-17", r: -99999 }], venc) === null);
 
 // ---------- 2. app servido por HTTP, com preços sintéticos ----------
@@ -62,7 +70,10 @@ confere("regraDeSaida: compra simples não tem regra (só vencimento)", typeof c
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } }); const erros = []; p.on("pageerror", (e) => erros.push(e.message));
   try {
     await p.goto(`http://127.0.0.1:${porta}/index.html`); await p.waitForSelector("#nav");
-    const dias1 = Math.round((Date.parse(venc) - Date.parse("2026-09-30")) / 864e5), dias2 = Math.round((Date.parse(venc) - Date.parse("2026-10-20")) / 864e5);
+    // vencimento 30 dias depois do último dia de preços: longe do prazo de saída, em qualquer snapshot (o 18/12 fixo
+    // entrava no prazo com os dados de 11/12 e disparava a regra na operação 2)
+    const vencApp = new Date(Date.parse(snap.data + "T12:00:00Z") + 30 * 864e5).toISOString().slice(0, 10);
+    const dias1 = Math.round((Date.parse(vencApp) - Date.parse("2026-09-30")) / 864e5), dias2 = Math.round((Date.parse(vencApp) - Date.parse("2026-10-20")) / 864e5);
     await p.evaluate(([m, d1, d2, rHoje]) => {
       // a 3 tem o alvo logo abaixo do resultado do último dia: dispara no último fechamento e fica pendente (sai no próximo pregão)
       localStorage.setItem("historico", JSON.stringify([{ m: { ...m, dias: d1 }, ativo: "PETR4", data: "2026-09-30", id: 1 }, { m: { ...m, dias: d2 }, ativo: "PETR4", data: "2026-10-20", id: 2 },
