@@ -1,6 +1,9 @@
 // Port de montador.py (mesmas regras). Funciona no navegador (window.Montador) e no Node (module.exports).
 (function (root) {
   const TAXA_B3 = 0.00134, LOTE = 100;
+  // Trava e put vendida: sair quando faltar DIAS_SAIDA dias para o vencimento. Só entra vencimento depois disso (até
+  // 13/12/2026 o piso era 7 dias e a operação podia nascer já no prazo de saída). A aposta simples não tem prazo de saída.
+  const DIAS_SAIDA = 7;
   const SPREAD_MAX = 0.20; // spread máximo (venda − compra) / médio, no fechamento; era 10% (15% no Chance maior) até 02/11/2026
   // Corretagem do usuário (R$ por ordem). null = não informada: o custo não soma corretagem (até 03/11/2026 havia uma margem fixa).
   let CORRETAGEM = null;
@@ -76,7 +79,7 @@
   };
   function montar(tese, S, chain, volImpl, perdaAceita, o = {}) {
     const prazoAlvo = o.prazoAlvo ?? 45, caixa = o.caixa ?? 0, spreadMax = o.spreadMax ?? SPREAD_MAX, volMin = o.volMin ?? 500, stopFrac = o.stopFrac ?? 0.70, alvoFrac = o.alvoFrac ?? 0.50;
-    const jmin = Math.max(prazoAlvo - 15, 7), jmax = prazoAlvo + 15;
+    const jmin = Math.max(prazoAlvo - 15, DIAS_SAIDA + 1), jmax = prazoAlvo + 15;
     const dias = [...new Set(chain.filter((x) => x.d >= jmin && x.d <= jmax).map((x) => x.d))].sort((a, b) => Math.abs(a - prazoAlvo) - Math.abs(b - prazoAlvo) || a - b);
     let venc = null, pernas = null, incons = null;
     for (const d of dias) {
@@ -103,7 +106,7 @@
     else if (tese === "alta" || tese === "alta_com_caixa") prob = probAcima(S, eq[0], venc, volImpl);
     else prob = 1 - probAcima(S, eq[0], venc, volImpl);
     return { tese, estrutura: NOMES[tese], pernas, lotes, dias: venc, premio: r2(premio * lotes), perdaMax: r2(perda1 * lotes), ganhoMax: ganho1 === null ? null : r2(ganho1 * lotes),
-      equilibrio: eq.map(r2), probImplicita: Math.round(prob * 1000) / 1000, ...custos(Math.abs(premio - premioMid), taxas, pernas.length, lotes), alvo: alvo === null ? null : r2(alvo * lotes), stop: stop === null ? null : r2(stop * lotes), saidaDias: 7 };
+      equilibrio: eq.map(r2), probImplicita: Math.round(prob * 1000) / 1000, ...custos(Math.abs(premio - premioMid), taxas, pernas.length, lotes), alvo: alvo === null ? null : r2(alvo * lotes), stop: stop === null ? null : r2(stop * lotes), saidaDias: DIAS_SAIDA };
   }
 
   const brl0 = (v) => "R$ " + Math.round(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
@@ -115,7 +118,7 @@
     if (alvo <= entrada) return "Sinal inválido: o alvo precisa estar acima do preço de entrada.";
     if (S > entrada * (1 + tol)) return "Aguardar: o preço " + brl2(S) + " ainda está acima da entrada do sinal (" + brl2(entrada) + ").";
     if (S >= alvo) return "O preço " + brl2(S) + " já atingiu o alvo do sinal (" + brl2(alvo) + ").";
-    const dmin = prazoDias + margem;
+    const dmin = Math.max(prazoDias + margem, DIAS_SAIDA + 1);
     const dias = [...new Set(chain.filter((x) => x.d >= dmin && x.d <= dmin + 35).map((x) => x.d))].sort((a, b) => a - b);
     if (!dias.length) return "Sem vencimento depois do prazo do sinal (" + prazoDias + " dias, mais margem de " + margem + ").";
     let motivo = "Sem opções líquidas para esta estrutura.";
@@ -145,7 +148,7 @@
       const taxas = pernas.reduce((s, [l, x]) => s + TAXA_B3 * mid(x) * LOTE, 0) * 2;
       const prob = probAcima(S, eq[0], d, volImpl);
       return { tese, estrutura: est, pernas, lotes, dias: d, premio: r2(premio * lotes), perdaMax: r2(perda1 * lotes), ganhoMax: r2(ganho1 * lotes), equilibrio: eq.map(r2),
-        probImplicita: Math.round(prob * 1000) / 1000, ...custos(Math.abs(premio - premioMid), taxas, pernas.length, lotes), alvo: r2(alvoFrac * ganho1 * lotes), stop: stop === null ? null : r2(stop * lotes), saidaDias: 7 };
+        probImplicita: Math.round(prob * 1000) / 1000, ...custos(Math.abs(premio - premioMid), taxas, pernas.length, lotes), alvo: r2(alvoFrac * ganho1 * lotes), stop: stop === null ? null : r2(stop * lotes), saidaDias: DIAS_SAIDA };
     }
     return motivo;
   }

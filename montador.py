@@ -10,6 +10,9 @@ from typing import Optional
 
 TAXA_B3 = 0.00134          # 0,134% do prêmio por lado (swing, PF) — conferir vigência
 LOTE = 100
+# Trava e put vendida: sair quando faltar DIAS_SAIDA dias para o vencimento. Só entra vencimento depois disso (até
+# 13/12/2026 o piso era 7 dias e a operação podia nascer já no prazo de saída). A aposta simples não tem prazo de saída.
+DIAS_SAIDA = 7
 _CORRETAGEM: Optional[float] = None   # R$ por ordem; None = não informada (o custo não soma corretagem)
 
 
@@ -123,7 +126,7 @@ def montar(tese: str, S: float, chain: list, vol_impl: float, perda_aceita: floa
            prazo_alvo: int = 45, caixa: float = 0.0, spread_max: float = SPREAD_MAX, vol_min: int = 500,
            stop_frac: float = 0.70, alvo_frac: float = 0.50, perfil: Optional[str] = None) -> Montagem | str:
     """Retorna Montagem ou uma string explicando por que não há operação possível. perfil: só na trava (PERFIS_TRAVA)."""
-    j = (max(prazo_alvo - 15, 7), prazo_alvo + 15)
+    j = (max(prazo_alvo - 15, DIAS_SAIDA + 1), prazo_alvo + 15)
     venc = incons = None
     # vencimento mais próximo do prazo alvo que tenha opções líquidas (e, na trava, preços consistentes)
     dias_disp = sorted({o.dias for o in chain if j[0] <= o.dias <= j[1]}, key=lambda d: abs(d - prazo_alvo))
@@ -168,7 +171,7 @@ def montar(tese: str, S: float, chain: list, vol_impl: float, perda_aceita: floa
                     None if ganho is None else round(ganho * lotes, 2), tuple(round(x, 2) for x in eq),
                     round(prob, 3), c.pop("custo_total"),
                     None if alvo is None else round(alvo * lotes, 2), None if stop is None else round(stop * lotes, 2),
-                    7, tuple(avisos), **c)
+                    DIAS_SAIDA, tuple(avisos), **c)
 
 
 def _inconsistente(pernas) -> Optional[str]:
@@ -251,7 +254,7 @@ def montar_sinal(S: float, chain: list, vol_impl: float, perda_aceita: float, en
         return f"Aguardar: o preço {brl2(S)} ainda está acima da entrada do sinal ({brl2(entrada)})."
     if S >= alvo:
         return f"O preço {brl2(S)} já atingiu o alvo do sinal ({brl2(alvo)})."
-    dmin = prazo_dias + margem_prazo
+    dmin = max(prazo_dias + margem_prazo, DIAS_SAIDA + 1)
     dias_disp = sorted({o.dias for o in chain if dmin <= o.dias <= dmin + 35})
     if not dias_disp:
         return f"Sem vencimento depois do prazo do sinal ({prazo_dias} dias, mais margem de {margem_prazo})."
@@ -296,7 +299,7 @@ def montar_sinal(S: float, chain: list, vol_impl: float, perda_aceita: float, en
                   "Nos testes de 2015–2025 nenhuma estrutura teve lucro médio estável."]
         return Montagem(tese, est, tuple(pernas), lotes, round(premio * lotes, 2), round(perda1 * lotes, 2),
                         round(ganho1 * lotes, 2), tuple(round(x, 2) for x in eq), round(prob, 3),
-                        c.pop("custo_total"), round(alvo_frac * ganho1 * lotes, 2), None if stop is None else round(stop * lotes, 2), 7, tuple(avisos), **c)
+                        c.pop("custo_total"), round(alvo_frac * ganho1 * lotes, 2), None if stop is None else round(stop * lotes, 2), DIAS_SAIDA, tuple(avisos), **c)
     return motivo
 
 
