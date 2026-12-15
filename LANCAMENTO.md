@@ -116,13 +116,14 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   por opção; a pessoa digita e o app faz a conta do ao vivo (`resultadoAgora`) e avisa se atingiu uma regra de saída.
   Só no Pro (mostra os símbolos), nada é gravado, e some quando houver cotação ao vivo.
 - **Acesso de avaliação** (status `avaliacao`) para os testadores.
-
-## Defeito aberto: operação que já nasce no prazo de saída (achado em 13/12/2026, também no ar)
-
-`montar` aceita opção a partir de 7 dias (`jmin` em `montador.js`; o `montador.py` espelha), e a regra de prazo manda
-sair 7 dias antes do vencimento. Com os dados de 11/12, escolher 23/12 ou 30/12 em BOVA11 ou PETR4 monta uma trava que
-vence em 18/12 e já está no prazo de saída. Por isso `testes/aovivo.js` falha (7 casos). O `testes/marcacao.js` falha em
-1 caso por outro motivo: o teste fixa o vencimento em 18/12. Enquanto não corrigir, o CI fica vermelho ao publicar.
+- **Correção: a operação não nasce mais no prazo de saída** (15/12). A trava e a put vendida saem 7 dias antes do
+  vencimento, mas o montador aceitava vencimento a partir de 7 dias: com os dados de 11/12, escolher 23/12 ou 30/12
+  montava uma trava para 18/12, já na hora de sair (também no ar até publicar). Agora o piso é `DIAS_SAIDA + 1`
+  (`montador.js` e `montador.py`, em `montar` e `montarSinal`; a aposta simples não tem prazo de saída). Com os dados de
+  11/12, 23/12 e 30/12 passam a dizer "Sem opções líquidas no prazo pedido". Paridade e todos os testes do CI passam.
+- **Testes no Windows:** a paridade passa os dados ao node pela linha de comando, longa demais no Windows (no CI, Linux,
+  funciona); para rodar aqui, passar por arquivo numa cópia e usar `PYTHONUTF8=1`. Na `assinatura`, o `aovivo.js` falha
+  porque o snapshot dela é de 19/11 (operação de 18/12 já no prazo de saída); no `lancamento` passa.
 
 ## Ainda antes de divulgar
 
