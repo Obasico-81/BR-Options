@@ -554,9 +554,13 @@ const pfAtual = (t) => { const p = S.pf || "eq"; if (pfDisp(t, p)) return p; ret
 // montar no ativo, vale a trava de sempre.
 const PFT = ["maior", "eq", "freq"], PFT_NOME = {maior: "Ganho maior", eq: "Equilibrada", freq: "Chance maior"};
 const travaMont = (t, p) => { const a = dia(), f = (caixa) => M.montar(t, a.S, a.chain, a.iv, S.perda, {prazoAlvo: vencSel().d, caixa, perfil: p === "eq" ? undefined : p}); return limiteRisco(f(S.capital), f); };
-// um perfil só conta como disponível se monta e não dá as mesmas séries da trava de sempre (pouca liquidez perto do alvo)
+// um perfil só conta como disponível se monta e não dá as mesmas séries da trava de sempre (pouca liquidez perto do alvo).
+// "Ganho maior" também precisa pagar mais, em relação ao risco, que a Equilibrada: com alguns preços de fechamento a
+// trava mais fora do dinheiro sai cara e não paga mais (16 de 554 montagens nos pregões de 30/10 a 30/12/2026)
+const ganhoRisco = (m) => m.ganhoMax / m.perdaMax;
 const pernasDe = (m) => typeof m === "string" ? null : m.pernas.map(([, o]) => o.s).join("/");
-const pftDisp = (t, p) => { const m = travaMont(t, p); return typeof m !== "string" && (p === "eq" || pernasDe(m) !== pernasDe(travaMont(t, "eq"))); };
+const pftDisp = (t, p) => { const m = travaMont(t, p); if (typeof m === "string") return false; if (p === "eq") return true;
+  const e = travaMont(t, "eq"); return typeof e === "string" || (pernasDe(m) !== pernasDe(e) && (p !== "maior" || ganhoRisco(m) > ganhoRisco(e))); };
 const pftAtual = (t) => { const p = PFT.includes(S.pfTrava) ? S.pfTrava : "eq"; return p !== "eq" && !pftDisp(t, p) ? "eq" : p; };
 const montagem = (t) => { const a = dia();
   if (t === "alta" || t === "baixa") return travaMont(t, pftAtual(t));

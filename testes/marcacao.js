@@ -79,7 +79,7 @@ confere("regraDeSaida: compra simples não tem regra (só vencimento)", typeof c
       localStorage.setItem("historico", JSON.stringify([{ m: { ...m, dias: d1 }, ativo: "PETR4", data: "2026-09-30", id: 1 }, { m: { ...m, dias: d2 }, ativo: "PETR4", data: "2026-10-20", id: 2 },
         { m: { ...m, dias: d2, alvo: rHoje - 1 }, ativo: "PETR4", data: "2026-10-20", id: 3 }]));
     }, [m, dias1, dias2, rHoje]);
-    await p.reload(); await p.waitForSelector("#nav"); await p.waitForTimeout(800);   // marcação em segundo plano
+    await p.reload(); await p.waitForSelector("#nav"); await p.waitForFunction(() => STATUS.size === 3 && !marcando, null, { timeout: 30000 });   // marcação em segundo plano
     // Operações: desempenho no topo (a 1, encerrada no alvo), as em aberto na sequência (só a 2)
     await p.click('#nav [data-nav="acomp"]'); await p.click('[data-per="tudo"]'); await p.waitForTimeout(300);
     const lista = await p.innerText("#abertas");
