@@ -1,6 +1,6 @@
 # Lançamento do Vaglio
 
-Estado em 31/12/2026 (última publicação: `da50a19`, site e APK de produção). Leia este arquivo primeiro ao continuar o trabalho em outra sessão (local ou na nuvem).
+Estado em 31/12/2026 (última publicação: `ccd86d2`, site e APK de produção). Leia este arquivo primeiro ao continuar o trabalho em outra sessão (local ou na nuvem).
 
 ## Como o repositório está organizado
 
@@ -110,7 +110,18 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   ao distribuidor: preço do serviço e se o atraso inclui melhor compra e venda das opções.
 - O modelo de hoje (fechamento do dia anterior) pode ser distribuído sem custo, segundo a FAQ de distribuidores da B3.
 
-## Publicado em 31/12/2026 (`da50a19`)
+## Publicado em 31/12/2026 à noite (`ccd86d2`)
+
+- **"Ganho maior" só aparece quando paga mais que a "Equilibrada"** em relação ao risco (`pftDisp` em `template.html`);
+  senão fica "indisponível hoje" e vale a Equilibrada. Com os preços de 30/12 a trava de alta de PETR4 dava 1,19 × 1,50.
+  Nos pregões de 30/10 a 30/12: 16 de 554 montagens. O montador não mudou.
+- `testes/perfis_trava.js` confere todos os ativos e vencimentos do dia e usa uma cadeia fixa nos outros casos, para não
+  depender do pregão. `testes/marcacao.js` espera a marcação terminar (eram 0,8 s fixos). CI inteiro verde.
+- **A decidir (textos dos perfis, `DESC` em `vCartao`):** "o ganho é maior que o risco" (Ganho maior) não vale em 8 das
+  538 montagens oferecidas, e "o ganho é bem menor que o risco" (Chance maior) em 3 de 432. Sugestão: comparar com a
+  Equilibrada em vez de com o risco.
+
+## Publicado em 31/12/2026 à tarde (`da50a19`)
 
 - **"Se encerrar agora" com o preço da corretora** (`digitadoHtml` em `template.html`): na operação em aberto, um campo
   por opção; a pessoa digita e o app faz a conta do ao vivo (`resultadoAgora`) e avisa se atingiu uma regra de saída.
@@ -121,11 +132,6 @@ token, reativar a fila do webhook no Asaas se ela tiver sido pausada.
   montava uma trava para 18/12, já na hora de sair. Agora o piso é `DIAS_SAIDA + 1`
   (`montador.js` e `montador.py`, em `montar` e `montarSinal`; a aposta simples não tem prazo de saída). Com os dados de
   11/12, 23/12 e 30/12 passam a dizer "Sem opções líquidas no prazo pedido".
-- **CI vermelho em um caso, que não vem desta publicação:** `testes/perfis_trava.js` exige que a trava "Ganho maior"
-  pague mais em relação ao risco do que a "Equilibrada". Com os preços de 30/12, na trava de alta de PETR4 (51 dias),
-  deu o contrário (1,19 × 1,50); o montador anterior dá o mesmo resultado. O passo que falha pula os três seguintes
-  (`conta.js`, `desktop.js`, `publicado.py`): rodados à parte, passaram. A decidir: o app esconder ou trocar o perfil
-  quando a ordem se inverte.
 - **Função `assinar` no Supabase:** a versão publicada é de 09/12 e ainda não reconhece `avaliacao` (o app já esconde o
   botão de quem tem Pro). Falta publicar a função.
 - **Testar antes de publicar:** `gh workflow run testes.yml --ref lancamento` roda o CI completo sem mexer na `main`.
